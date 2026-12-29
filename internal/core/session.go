@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"localops/internal/catalog"
 	"localops/internal/docker"
 )
 
@@ -75,17 +74,6 @@ func (a *App) Active(ctx context.Context, q Question) (Task, error) {
 	return t, ErrNotRunning
 }
 
-func latest(ctx context.Context, q Question) (Question, error) {
-	if !q.Exercise.Catalog {
-		return q, nil
-	}
-	d, err := catalog.Lookup(ctx, q.Key)
-	if err != nil {
-		return q, err
-	}
-	return stored(d), nil
-}
-
 func (a *App) installed(ctx context.Context, q Question) error {
 	image := docker.Image(q.Exercise)
 	if docker.HasImage(ctx, image) {
@@ -108,7 +96,7 @@ func (a *App) Start(ctx context.Context, q Question) (Task, error) {
 		return t, err
 	}
 	t.Resumed = false
-	if t.Question, err = latest(ctx, q); err != nil {
+	if t.Question, err = a.latest(ctx, q); err != nil {
 		return t, err
 	}
 	if err = a.installed(ctx, t.Question); err != nil {
@@ -139,7 +127,7 @@ func (a *App) Submit(ctx context.Context, t Task) (Result, error) {
 	if now.ID == "" {
 		return Result{}, ErrNotRunning
 	}
-	if now.Question, err = latest(ctx, t.Question); err != nil {
+	if now.Question, err = a.latest(ctx, t.Question); err != nil {
 		return Result{}, err
 	}
 	return a.Grade(ctx, now)

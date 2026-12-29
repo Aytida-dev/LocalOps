@@ -1,16 +1,20 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"net"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"localops/internal/catalog"
 	"localops/internal/lab"
 	"localops/internal/personal"
 )
@@ -34,12 +38,59 @@ func testApp(t *testing.T) *App {
 	return app
 }
 
-func TestQuestionsWithoutCatalog(t *testing.T) {
+func TestOffline(t *testing.T) {
 	app := testApp(t)
-	list, err := app.Questions(t.Context())
-	if err == nil || len(list) != len(app.Labs) || list[0].Key != "backup" {
-		t.Fatal("local labs must stay available", len(list), err)
+	ctx := t.Context()
+	if list := app.Questions(); len(list) != len(app.Labs) || list[0].Key != "backup" || !app.Saved().IsZero() {
+		t.Fatal("local labs must stay available", len(list))
 	}
+	at := time.Now().Add(-time.Hour)
+	doc := catalog.Document{ID: 3, Slug: "noisy-telemetry", Question: "Fix it", Setup: "true", Check: "true", Solution: "true"}
+	if err := catalog.Save(app.copyFile(), []catalog.Document{doc}, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.OpenProfile(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	defer app.Profile.Close()
+	kept := func() {
+		t.Helper()
+		list := app.Questions()
+		if len(list) != len(app.Labs)+1 || list[0].Slug != "noisy-telemetry" || !list[0].Exercise.Catalog || !app.Saved().Equal(at) || app.Online() {
+			t.Fatal("lost the saved questions", len(list), app.Saved(), app.Online())
+		}
+	}
+	kept()
+	if q, err := app.latest(ctx, app.Questions()[0]); err != nil || q.Exercise.Task != "Fix it" {
+		t.Fatal("saved question not usable offline", err)
+	}
+	if err := app.Connect(ctx); err == nil || !strings.Contains(err.Error(), "MONGODB_URI") {
+		t.Fatal(err)
+	}
+	kept()
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	t.Setenv("MONGODB_URI", "mongodb://"+silent.Addr().String())
+	done := make(chan error, 1)
+	go func() { done <- app.Connect(ctx) }()
+	conn, err := silent.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	app.Disconnect()
+	select {
+	case err = <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("going offline did not stop the connection attempt")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	kept()
 }
 
 func TestSearchAndProgress(t *testing.T) {

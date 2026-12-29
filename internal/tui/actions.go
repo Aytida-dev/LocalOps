@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -70,8 +71,47 @@ type result struct {
 	err     error
 }
 
+type connected struct {
+	err   error
+	asked bool
+}
+
 func (m *model) Init() tea.Cmd {
-	return m.action("initial", core.Question{})
+	return tea.Batch(m.action("initial", core.Question{}), m.connect(false))
+}
+
+func (m *model) connect(asked bool) tea.Cmd {
+	m.linking, m.manual = true, false
+	ctx, app := m.ctx, m.app
+	return func() tea.Msg { return connected{app.Connect(ctx), asked} }
+}
+
+func (m *model) toggle() tea.Cmd {
+	if !m.linking && !m.app.Online() {
+		return m.connect(true)
+	}
+	m.app.Disconnect()
+	m.linking, m.manual = false, true
+	m.notice = "Offline • no saved questions yet, only local and random labs"
+	if at := m.app.Saved(); !at.IsZero() {
+		m.notice = "Offline • using questions saved " + at.Format("02 Jan 15:04")
+	}
+	return nil
+}
+
+func (m *model) settle(v connected) {
+	if errors.Is(v.err, context.Canceled) {
+		return
+	}
+	m.linking, m.stale = false, true
+	switch {
+	case v.err != nil && m.app.Online():
+		m.notice = v.err.Error()
+	case v.err != nil && m.notice == "":
+		m.notice = "Offline • " + v.err.Error()
+	case v.err == nil && v.asked && m.app.Online():
+		m.notice = "Online • questions are up to date"
+	}
 }
 
 func (m *model) action(action string, q core.Question) tea.Cmd {
@@ -117,7 +157,7 @@ func explain(action string, err error) string {
 	case errors.As(err, &other):
 		return "Finish or close the active task first."
 	case errors.Is(err, core.ErrNotRunning):
-		return "Lab is offline. Press s to start."
+		return "Lab is not running. Press s to start."
 	case errors.Is(err, core.ErrSessionChanged) && action == "stop":
 		return "Session changed. Confirm removal again."
 	case errors.Is(err, core.ErrSessionChanged):
@@ -144,7 +184,7 @@ func (m *model) finish(r result) {
 	}
 	if r.err != nil {
 		if r.action == "refresh" {
-			m.notice = "Docker unavailable • Browsing offline"
+			m.notice = "Docker unavailable • You can browse but not start labs"
 		} else {
 			m.notice = explain(r.action, r.err)
 		}
@@ -195,7 +235,21 @@ func (m *model) finish(r result) {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	typing := m.mode != "" && m.mode != "search"
+	if m.stale && m.busy == "" && m.confirm == "" && m.picker < 0 && !typing {
+		if err := m.reload(); err != nil {
+			m.notice = err.Error()
+		}
+	}
+	return next, cmd
+}
+
+func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case connected:
+		m.settle(v)
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = v.Width, v.Height
 		m.input.SetWidth(max(8, m.width-16))
@@ -451,6 +505,8 @@ func (m *model) key(k string) tea.Cmd {
 		m.input.SetValue(m.query)
 		m.input.CursorEnd()
 		return m.input.Focus()
+	case "o":
+		return m.toggle()
 	case "g":
 		m.random()
 		return nil
@@ -460,7 +516,11 @@ func (m *model) key(k string) tea.Cmd {
 			return nil
 		}
 		m.busy = "refresh"
-		return m.action("refresh", core.Question{})
+		cmd := m.action("refresh", core.Question{})
+		if m.manual {
+			return cmd
+		}
+		return tea.Batch(cmd, m.connect(false))
 	}
 	if len(m.rows) == 0 {
 		return nil

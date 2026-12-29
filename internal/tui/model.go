@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -47,16 +48,13 @@ type model struct {
 	query, mode, confirm, notice, busy string
 	input                              textinput.Model
 	detail, hint, solution             bool
+	linking, manual, stale             bool
 }
 
 func Run(ctx context.Context, app *core.App) error {
-	list, offline := app.Questions(ctx)
-	m, err := load(ctx, app, list)
+	m, err := load(ctx, app)
 	if err != nil {
 		return err
-	}
-	if offline != nil {
-		m.notice = "Catalog unavailable • " + offline.Error()
 	}
 	_, err = tea.NewProgram(m, tea.WithContext(ctx)).Run()
 	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
@@ -65,15 +63,37 @@ func Run(ctx context.Context, app *core.App) error {
 	return err
 }
 
-func load(ctx context.Context, app *core.App, list []core.Question) (*model, error) {
-	m := &model{picker: -1, ctx: ctx, app: app, questions: map[string]core.Question{}, input: textinput.New(), width: 100, height: 28}
-	for _, q := range list {
+func load(ctx context.Context, app *core.App) (*model, error) {
+	m := &model{picker: -1, ctx: ctx, app: app, input: textinput.New(), width: 100, height: 28}
+	m.input.SetVirtualCursor(true)
+	m.input.SetWidth(80)
+	return m, m.reload()
+}
+
+func (m *model) reload() error {
+	var key string
+	if len(m.rows) > 0 && (m.index > 0 || m.detail) {
+		key = m.rows[m.index].Key
+	}
+	hint, solution, scroll := m.hint, m.solution, m.scroll
+	m.stale, m.order, m.questions = false, nil, map[string]core.Question{}
+	for _, q := range m.app.Questions() {
 		m.order = append(m.order, q.Key)
 		m.questions[q.Key] = q
 	}
-	m.input.SetVirtualCursor(true)
-	m.input.SetWidth(80)
-	return m, m.refresh()
+	if err := m.refresh(); err != nil || key == "" {
+		return err
+	}
+	same := func(r row) bool { return r.Key == key }
+	if len(m.rows) == 0 || !same(m.rows[m.index]) {
+		m.index = slices.IndexFunc(m.rows, same)
+	}
+	if m.index < 0 {
+		m.index, m.detail = 0, false
+		return nil
+	}
+	m.hint, m.solution, m.scroll = hint, solution, scroll
+	return nil
 }
 
 func (m *model) library() []core.Question {

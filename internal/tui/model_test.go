@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,47 +13,59 @@ import (
 	lg "charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"localops/internal/catalog"
 	"localops/internal/core"
 	"localops/internal/lab"
-	"localops/internal/personal"
 )
 
 func testModel(t *testing.T) *model {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("PATH", t.TempDir())
-	s, err := personal.Open(t.Context(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
+	t.Setenv("MONGODB_URI", "")
 	labs, err := lab.Load("../../labs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := &core.App{Labs: labs, Profile: s}
-	catalog := func(key, slug, title, topic, level, solution string) core.Question {
-		return core.Question{Key: key, Slug: slug, Level: level, Exercise: lab.Exercise{Title: title, Topic: topic, Solutions: []string{solution}, Catalog: true}}
+	app := &core.App{Labs: labs}
+	if err = app.OpenProfile(t.Context(), ""); err != nil {
+		t.Fatal(err)
 	}
-	list := append([]core.Question{
-		catalog("1", "importer-denied", "Importer denied", "PostgreSQL", "Medium", ""),
-		catalog("3", "noisy-telemetry", "Noisy telemetry", "Processes", "Easy", `kill "$(cat .tools/trace.pid)"`),
-		catalog("13", "container-inventory", "Container inventory", "Linux namespaces", "Medium", ""),
-		catalog("14", "retired-spool", "Retired spool", "File descriptors", "Medium", ""),
-		catalog("24", "queued-batches", "Queued batches", "JSON processing", "Medium", ""),
-		catalog("26", "invisible-release", "Invisible release", "Filesystem", "Hard", ""),
-	}, app.Local()...)
-	m, err := load(t.Context(), app, list)
+	t.Cleanup(func() { app.Profile.Close() })
+	saveCatalog(t, app, "Noisy telemetry")
+	m, err := load(t.Context(), app)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return m
 }
 
+func saveCatalog(t *testing.T, app *core.App, title string) {
+	t.Helper()
+	question := func(id int, slug, title, topic, level, solution string) catalog.Document {
+		return catalog.Document{ID: id, Slug: slug, Title: title, Topic: topic, Difficulty: level, Question: "Repair it", Setup: "true", Check: "true", Solution: solution}
+	}
+	docs := []catalog.Document{
+		question(1, "importer-denied", "Importer denied", "PostgreSQL", "Medium", "true"),
+		question(3, "noisy-telemetry", title, "Processes", "Easy", `kill "$(cat .tools/trace.pid)"`),
+		question(13, "container-inventory", "Container inventory", "Linux namespaces", "Medium", "true"),
+		question(14, "retired-spool", "Retired spool", "File descriptors", "Medium", "true"),
+		question(24, "queued-batches", "Queued batches", "JSON processing", "Medium", "true"),
+		question(26, "invisible-release", "Invisible release", "Filesystem", "Hard", "true"),
+	}
+	saved := time.Date(2026, 12, 30, 14, 5, 0, 0, time.Local)
+	if err := catalog.Save(filepath.Join(filepath.Dir(app.Profile.Path), "questions.json"), docs, saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.OpenProfile(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestOfflineNavigation(t *testing.T) {
 	m := testModel(t)
-	m.Update(m.Init()())
-	if len(m.rows) != len(m.order) || len(m.rows) < 12 || !strings.Contains(m.notice, "offline") {
+	m.Update(m.action("initial", core.Question{})())
+	if len(m.rows) != len(m.order) || len(m.rows) < 12 || !strings.Contains(m.notice, "Docker unavailable") {
 		t.Fatal(m.notice, len(m.rows))
 	}
 	m.key("/")
@@ -365,5 +378,79 @@ func TestRandomLab(t *testing.T) {
 	m.key("g")
 	if len(m.order) != total+2 || !strings.Contains(m.notice, "active task") {
 		t.Fatal("created a lab during a task", m.notice)
+	}
+}
+
+func TestOnlineSwitch(t *testing.T) {
+	m := testModel(t)
+	header := func(want string) {
+		t.Helper()
+		if top, _, _ := strings.Cut(ansi.Strip(m.View().Content), "\n"); !strings.Contains(top, want) {
+			t.Fatalf("want %q in %q", want, top)
+		}
+	}
+	header("o ○ Offline • saved 30 Dec")
+	cmd := m.key("o")
+	if cmd == nil || !m.linking {
+		t.Fatal("switch did not connect")
+	}
+	header("◌ Connecting…")
+	m.Update(cmd())
+	header("○ Offline")
+	if m.linking || m.manual || !strings.Contains(m.notice, "MONGODB_URI") {
+		t.Fatal(m.notice)
+	}
+	m.key("o")
+	if cmd = m.key("o"); cmd != nil || m.linking || !m.manual || !strings.Contains(m.notice, "using questions saved 30 Dec 14:05") {
+		t.Fatal("switch did not go offline", m.notice)
+	}
+	m.Update(connected{err: context.Canceled})
+	if !strings.Contains(m.notice, "using questions saved") {
+		t.Fatal("cancelled attempt changed the notice", m.notice)
+	}
+	m.key("r")
+	if m.linking {
+		t.Fatal("refresh ignored the offline choice")
+	}
+	m.busy, m.manual = "", false
+	m.key("r")
+	if !m.linking {
+		t.Fatal("refresh did not retry")
+	}
+	for _, size := range [][2]int{{48, 14}, {72, 16}, {90, 24}} {
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		for _, linking := range []bool{true, false} {
+			m.linking = linking
+			text := m.View().Content
+			if lg.Width(text) > size[0] || lg.Height(text) != size[1] {
+				t.Fatal(ansi.Strip(text))
+			}
+			header("o ")
+		}
+		header("○ Offline")
+	}
+}
+
+func TestNewQuestionsKeepPlace(t *testing.T) {
+	m := testModel(t)
+	m.key("down")
+	m.key("v")
+	m.key("down")
+	saveCatalog(t, m.app, "Quiet telemetry")
+	scroll := m.scroll
+	m.Update(connected{})
+	if r := m.rows[m.index]; r.Key != "3" || r.Exercise.Title != "Quiet telemetry" || !m.detail || !m.solution || m.scroll != scroll {
+		t.Fatal("lost the open question", r.Key, r.Exercise.Title, m.detail, m.solution)
+	}
+	m.key("n")
+	m.input.SetValue("keep me")
+	saveCatalog(t, m.app, "Loud telemetry")
+	m.Update(connected{})
+	if !m.stale || m.rows[m.index].Exercise.Title != "Quiet telemetry" {
+		t.Fatal("list changed while writing a note")
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.stale || m.rows[m.index].Exercise.Title != "Loud telemetry" || !strings.Contains(m.notice, "Note saved for noisy-telemetry") {
+		t.Fatal(m.notice, m.rows[m.index].Exercise.Title)
 	}
 }

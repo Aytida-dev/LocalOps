@@ -22,11 +22,12 @@ type App struct {
 	Root    string
 	Labs    map[string]lab.Exercise
 	Profile *personal.Store
+	library library
 }
 
 type Question struct {
-	Key, Slug, Level, Reference string
-	Exercise                    lab.Exercise
+	Key, Slug, Level string
+	Exercise         lab.Exercise
 }
 
 type Category struct {
@@ -49,11 +50,15 @@ func (a *App) OpenProfile(ctx context.Context, name string) error {
 		return err
 	}
 	a.Profile = profile
+	docs, saved, err := catalog.Read(a.copyFile())
+	if err == nil {
+		a.library.docs, a.library.saved = docs, saved
+	}
 	return nil
 }
 
 func stored(d catalog.Document) Question {
-	return Question{strconv.Itoa(d.ID), d.Slug, d.Difficulty, d.Reference, d.Exercise()}
+	return Question{strconv.Itoa(d.ID), d.Slug, d.Difficulty, d.Exercise()}
 }
 
 func local(key string, exercise lab.Exercise) Question {
@@ -68,13 +73,15 @@ func (a *App) Local() []Question {
 	return list
 }
 
-func (a *App) Questions(ctx context.Context) ([]Question, error) {
-	docs, err := catalog.List(ctx)
+func (a *App) Questions() []Question {
+	a.library.mu.Lock()
+	docs := a.library.docs
+	a.library.mu.Unlock()
 	var list []Question
 	for _, d := range docs {
 		list = append(list, stored(d))
 	}
-	return append(list, a.Local()...), err
+	return append(list, a.Local()...)
 }
 
 func (a *App) Generate(category string) (Question, error) {
@@ -110,7 +117,7 @@ func (q Question) Matches(query, category, note string) bool {
 	if lab.NumericID.MatchString(query) {
 		return q.Key == query
 	}
-	text := lab.NormalizeName(strings.Join([]string{q.Key, q.Slug, q.Level, q.Reference, q.Exercise.Title, q.Exercise.Topic, strings.Join(groups, " "), q.Exercise.Task, note}, " "))
+	text := lab.NormalizeName(strings.Join([]string{q.Key, q.Slug, q.Level, q.Exercise.Title, q.Exercise.Topic, strings.Join(groups, " "), q.Exercise.Task, note}, " "))
 	for term := range strings.SplitSeq(query, "-") {
 		if !strings.Contains(text, term) {
 			return false

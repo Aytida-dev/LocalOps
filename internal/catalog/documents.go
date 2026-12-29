@@ -14,8 +14,7 @@ type Document struct {
 	Question   string `json:"question"`
 	Hint       string `json:"hint"`
 	Mode       string `json:"mode"`
-	Reference  string `json:"reference_title"`
-	Difficulty string `json:"reference_difficulty"`
+	Difficulty string `json:"difficulty"`
 	Setup      string `json:"setup"`
 	Check      string `json:"check"`
 	Solution   string `json:"solution"`

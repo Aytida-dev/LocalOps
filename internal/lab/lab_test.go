@@ -35,7 +35,7 @@ func TestLoadAndPrepare(t *testing.T) {
 }
 
 func TestNormalizeName(t *testing.T) {
-	for _, name := range []string{"Noisy Telemetry", "Noisy_Telemetry", "Noisy-Telemetry"} {
+	for _, name := range []string{"Noisy Telemetry", "Noisy_Telemetry", "Nóisy-Telemetry"} {
 		if got := NormalizeName(name); got != "noisy-telemetry" {
 			t.Errorf("%q normalized to %q", name, got)
 		}

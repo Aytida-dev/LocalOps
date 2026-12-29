@@ -83,9 +83,6 @@ func (m *model) details(r row, w int) []string {
 		block(status+"   /   "+r.attempt.Elapsed.String(), fmt.Sprintf("%s  •  Session %d", r.attempt.Submitted.Format("02 Jan 2006 15:04:05 -0700"), r.attempt.Session))
 	}
 	block("OBJECTIVE", r.Exercise.Task)
-	if r.Reference != "" {
-		block("REFERENCE", r.Reference)
-	}
 	if m.tab != history {
 		count := 0
 		latest := ""
@@ -190,6 +187,21 @@ func (m *model) listPane(w, h int) string {
 	return frame.Width(w).Height(h + 3).Render(strings.Join(lines, "\n"))
 }
 
+func (m *model) status() string {
+	key := bright.Render("o") + " "
+	if m.linking {
+		return key + muted.Render("◌ Connecting…")
+	}
+	if m.app.Online() {
+		return key + mint.Render("● Online")
+	}
+	text := "○ Offline"
+	if at := m.app.Saved(); m.width >= 90 && !at.IsZero() {
+		text += " • saved " + at.Format("02 Jan")
+	}
+	return key + gold.Render(text)
+}
+
 func (m *model) View() tea.View {
 	w, h := m.width, m.height
 	if w < 48 || h < 14 {
@@ -197,14 +209,18 @@ func (m *model) View() tea.View {
 		v.AltScreen = true
 		return v
 	}
-	top := spread(logo.Render(" >_ LocalOps ")+"  "+muted.Render("Linux labs"), mint.Render(m.app.Profile.Name)+"  "+muted.Render(fmt.Sprintf("%d running", len(m.running))), w)
+	name := ""
+	if w >= 72 {
+		name = mint.Render(m.app.Profile.Name) + "  "
+	}
+	top := spread(logo.Render(" >_ LocalOps ")+"  "+muted.Render("Linux labs"), name+muted.Render(fmt.Sprintf("%d running", len(m.running)))+"  "+m.status(), w)
 	active := m.active()
 	if active.Key != "" {
 		title := mint.Render("● Task started  ") + bright.Render(active.Slug)
 		if w >= 72 {
 			title = logo.Render(" >_ LocalOps ") + "  " + title
 		}
-		top = spread(title, muted.Render(m.app.Profile.Name), w)
+		top = spread(title, name+m.status(), w)
 	}
 	var nav []string
 	for i, tab := range tabs {
