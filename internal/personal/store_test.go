@@ -33,7 +33,7 @@ func TestMigrationAndProfiles(t *testing.T) {
 	if info, err := os.Stat(s.Path); err != nil || info.Mode().Perm() != 0600 {
 		t.Fatal(info, err)
 	}
-	if marks, err := s.Marks(ctx); err != nil || len(marks) != 2 || marks["3"] != "[x]" {
+	if marks, err := s.Marks(ctx); err != nil || len(marks) != 2 || marks["3"].String() != "[x]" {
 		t.Fatal(marks, err)
 	}
 	if h, err := s.History(ctx, ""); err != nil || len(h) != 0 {
@@ -99,7 +99,7 @@ func TestTimedAttempts(t *testing.T) {
 	if _, err = s.Submit(ctx, "container", start.Add(time.Second), false); err != nil {
 		t.Fatal(err)
 	}
-	if marks, err := s.Marks(ctx); err != nil || marks["3"] != "[ ] *" {
+	if marks, err := s.Marks(ctx); err != nil || marks["3"].String() != "[ ] *" {
 		t.Fatal(marks, err)
 	}
 	elapsed := 7023 * time.Millisecond
@@ -116,7 +116,7 @@ func TestTimedAttempts(t *testing.T) {
 	if err != nil || len(h) != 2 || !h[0].Passed || h[1].Passed || h[0].Elapsed != elapsed || !h[0].Submitted.Equal(start.Add(elapsed)) || h[1].Elapsed != time.Second || h[0].Session != h[1].Session {
 		t.Fatal(h, err)
 	}
-	if marks, err := s.Marks(ctx); err != nil || marks["3"] != "[x] *" {
+	if marks, err := s.Marks(ctx); err != nil || marks["3"].String() != "[x] *" {
 		t.Fatal(marks, err)
 	}
 	if h, err := other.History(ctx, ""); err != nil || len(h) != 0 {
@@ -150,7 +150,7 @@ func TestUpgradeHostnameProfile(t *testing.T) {
 	}
 	defer s.Close()
 	marks, err := s.Marks(ctx)
-	if err != nil || s.ID != 1 || s.Name != name || s.Owner != owner || marks["3"] != "[ ] *" {
+	if err != nil || s.ID != 1 || s.Name != name || s.Owner != owner || marks["3"].String() != "[ ] *" {
 		t.Fatal(err, s.Name, marks)
 	}
 	if _, err = s.ExecContext(ctx, "UPDATE users SET name='test-host.local' WHERE id=1; PRAGMA user_version=1;"); err != nil {
@@ -169,5 +169,48 @@ func TestUpgradeHostnameProfile(t *testing.T) {
 	}
 	if marks, err := second.Marks(ctx); err != nil || len(marks) != 0 {
 		t.Fatal("profile data merged", marks, err)
+	}
+}
+
+func TestNotesBelongToProfile(t *testing.T) {
+	ctx := t.Context()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	owner, err := Open(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close()
+	if err = owner.SelectUser(ctx, "add", "junior"); err != nil {
+		t.Fatal(err)
+	}
+	junior, err := Open(ctx, "junior")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer junior.Close()
+	id, err := junior.SaveNote(ctx, "3", 0, " one ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = junior.SaveNote(ctx, "3", id, "check worker's PID"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = junior.SaveNote(ctx, "3", 0, " "); err == nil {
+		t.Fatal("saved an empty note")
+	}
+	if _, err = owner.SaveNote(ctx, "3", id, "not mine"); err == nil {
+		t.Fatal("edited another profile's note")
+	}
+	if err = owner.RemoveNote(ctx, id); err == nil {
+		t.Fatal("removed another profile's note")
+	}
+	if list, err := owner.Entries(ctx, "notes", ""); err != nil || len(list) != 0 {
+		t.Fatal(list, err)
+	}
+	if list, err := junior.Entries(ctx, "notes", "3"); err != nil || len(list) != 1 || list[0].Body != "check worker's PID" {
+		t.Fatal(list, err)
+	}
+	if err = junior.RemoveNote(ctx, id); err != nil {
+		t.Fatal(err)
 	}
 }

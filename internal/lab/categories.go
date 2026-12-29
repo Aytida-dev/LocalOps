@@ -38,7 +38,3 @@ func Categories(topic string) []string {
 	}
 	return groups
 }
-
-func TopicLabel(topic string) string {
-	return strings.Join(Categories(topic), ", ") + " / " + topic
-}

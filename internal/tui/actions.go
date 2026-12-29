@@ -4,19 +4,19 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"localops/internal/catalog"
-	"localops/internal/docker"
+	"localops/internal/core"
 )
 
 type shellExit struct {
-	q  question
+	q  core.Question
 	id string
 }
+
+type setupExit struct{ err error }
 
 type taskStatus struct {
 	id      string
@@ -24,13 +24,13 @@ type taskStatus struct {
 	err     error
 }
 
-func (m *model) active() question {
+func (m *model) active() core.Question {
 	if len(m.running) == 0 {
-		return question{}
+		return core.Question{}
 	}
 	if len(m.rows) > 0 {
-		q := m.rows[m.index].question
-		if m.running[q.key] != "" {
+		q := m.rows[m.index].Question
+		if m.running[q.Key] != "" {
 			return q
 		}
 	}
@@ -40,13 +40,13 @@ func (m *model) active() question {
 		}
 	}
 	for key := range m.running {
-		return question{key: key, slug: key}
+		return core.Question{Key: key, Slug: key}
 	}
-	return question{}
+	return core.Question{}
 }
 
 func (m *model) watch() tea.Cmd {
-	id := m.running[m.active().key]
+	id := m.running[m.active().Key]
 	if id == m.watched {
 		return nil
 	}
@@ -54,9 +54,9 @@ func (m *model) watch() tea.Cmd {
 	if id == "" {
 		return nil
 	}
-	ctx, profile := m.ctx, m.store
+	ctx, app := m.ctx, m.app
 	return tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg {
-		running, err := docker.Sessions(ctx, profile)
+		running, err := app.Running(ctx)
 		return taskStatus{id, running, err}
 	})
 }
@@ -64,83 +64,66 @@ func (m *model) watch() tea.Cmd {
 type result struct {
 	hint    string
 	action  string
-	q       question
+	q       core.Question
 	running map[string]string
+	passed  bool
 	err     error
 }
 
 func (m *model) Init() tea.Cmd {
-	return m.action("initial", question{}, false)
+	return m.action("initial", core.Question{})
 }
 
-func (m *model) action(action string, q question, wake bool) tea.Cmd {
-	ctx, profile := m.ctx, m.store
-	expected := m.running[q.key]
+func (m *model) action(action string, q core.Question) tea.Cmd {
+	ctx, app := m.ctx, m.app
+	task := core.Task{Question: q, ID: m.running[q.Key]}
 	return func() tea.Msg {
 		r := result{action: action, q: q}
-		if r.err = docker.CheckEngine(ctx); r.err != nil {
-			return r
-		}
-		r.running, r.err = docker.Sessions(ctx, profile)
-		if r.err != nil || action == "refresh" || action == "initial" {
-			return r
-		}
-		id := r.running[q.key]
-		if action == "start" && id == "" && len(r.running) > 0 {
-			r.err = errors.New("Finish or close the active task first.")
-			return r
-		}
-		if action == "check" && expected != id {
-			r.err = errors.New("Session changed. Check the active task again.")
-			return r
-		}
-		if id == "" && action != "start" {
-			r.err = errors.New("Lab is offline. Press s to start.")
-			return r
-		}
-		if action == "stop" {
-			if expected != id {
-				r.err = errors.New("Session changed. Confirm removal again.")
-				return r
-			}
-			if r.err = docker.StopDetached(profile, id); r.err == nil {
-				delete(r.running, q.key)
-			}
-			return r
-		}
-		if q.exercise.Catalog && (action == "check" || id == "") {
-			if wake {
-				if r.err = catalog.Start(ctx, false); r.err != nil {
-					return r
-				}
-			}
-			doc, err := catalog.Lookup(ctx, q.key)
-			if err != nil {
-				r.err = err
-				return r
-			}
-			r.q.exercise = doc.Exercise()
-		}
 		switch action {
 		case "start":
-			if id == "" {
-				id, r.err = docker.StartDetached(ctx, profile, q.key, r.q.exercise)
-				if r.err == nil {
-					r.running[q.key] = id
-				}
+			started, err := app.Start(ctx, q)
+			if r.err = err; err == nil {
+				r.q = started.Question
 			}
 		case "check":
-			r.err = docker.Grade(ctx, profile, id, r.q.exercise, false)
-			if r.err == nil {
-				if cleanup := docker.StopDetached(profile, id); cleanup == nil {
-					delete(r.running, q.key)
-				} else {
-					r.hint = "PASS saved. Close failed: " + cleanup.Error()
+			graded, err := app.Submit(ctx, task)
+			if r.err = err; err != nil {
+				break
+			}
+			r.q, r.passed = graded.Question, graded.Passed
+			if r.passed {
+				if err := app.Discard(ctx, task); err != nil {
+					r.hint = "PASS saved. Close failed: " + err.Error()
 				}
 			}
+		case "stop":
+			r.err = app.Discard(ctx, task)
+		default:
+			r.err = app.Ready(ctx)
+		}
+		running, err := app.Running(ctx)
+		if err == nil {
+			r.running = running
+		} else if r.err == nil && action != "check" && action != "stop" {
+			r.err = err
 		}
 		return r
 	}
+}
+
+func explain(action string, err error) string {
+	var other core.ActiveError
+	switch {
+	case errors.As(err, &other):
+		return "Finish or close the active task first."
+	case errors.Is(err, core.ErrNotRunning):
+		return "Lab is offline. Press s to start."
+	case errors.Is(err, core.ErrSessionChanged) && action == "stop":
+		return "Session changed. Confirm removal again."
+	case errors.Is(err, core.ErrSessionChanged):
+		return "Session changed. Check the active task again."
+	}
+	return err.Error()
 }
 
 func (m *model) finish(r result) {
@@ -154,16 +137,16 @@ func (m *model) finish(r result) {
 	if r.running != nil {
 		m.running = r.running
 	}
-	if errors.Is(r.err, catalog.ErrStopped) {
-		m.pending = r.q
-		m.confirm = "mongo-" + r.action
+	var setup core.SetupError
+	if errors.As(r.err, &setup) {
+		m.pending, m.setup, m.confirm = r.q, setup.Command, "setup"
 		return
 	}
-	if r.err != nil && !errors.Is(r.err, docker.ErrUnsolved) {
+	if r.err != nil {
 		if r.action == "refresh" {
 			m.notice = "Docker unavailable • Browsing offline"
 		} else {
-			m.notice = r.err.Error()
+			m.notice = explain(r.action, r.err)
 		}
 		return
 	}
@@ -175,10 +158,10 @@ func (m *model) finish(r result) {
 		return
 	}
 	if r.action == "stop" {
-		m.notice = "Removed lab " + r.q.slug
+		m.notice = "Removed lab " + r.q.Slug
 		return
 	}
-	m.questions[r.q.key] = r.q
+	m.questions[r.q.Key] = r.q
 	if err := m.refresh(); err != nil {
 		m.notice = err.Error()
 		return
@@ -192,19 +175,19 @@ func (m *model) finish(r result) {
 	}
 	if m.tab == history {
 		for i, row := range m.rows {
-			if row.key == r.q.key {
+			if row.Key == r.q.Key {
 				m.index = i
 				break
 			}
 		}
 	}
 	status := "PASS"
-	if errors.Is(r.err, docker.ErrUnsolved) {
+	if !r.passed {
 		status = "FAIL"
 	}
-	m.notice = fmt.Sprintf("%s  %s  •  saved to History", status, r.q.slug)
+	m.notice = fmt.Sprintf("%s  %s  •  saved to History", status, r.q.Slug)
 	for _, a := range m.attempts {
-		if a.Lab == r.q.key {
+		if a.Lab == r.q.Key {
 			m.notice += "  •  " + a.Elapsed.String()
 			break
 		}
@@ -221,14 +204,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case result:
 		m.finish(v)
 		if v.action == "start" && v.err == nil {
-			id := v.running[v.q.key]
+			id := v.running[v.q.Key]
 			// The shell function returns a reserved status only for an explicit pause.
 			const pauseStatus = 42
 			script := fmt.Sprintf(`task
 printf '\nexit discards this lab. Type pause to return and submit with c.\n'
 echo 'pause() { exit %d; }' > /tmp/.tools/tui-env
 ENV=/tmp/.tools/tui-env exec sh -i`, pauseStatus)
-			cmd := exec.CommandContext(m.ctx, "docker", "exec", "-it", id, "sh", "-c", script)
+			shell := core.Task{ID: id}.Shell("sh", "-c", script)
+			cmd := exec.CommandContext(m.ctx, shell[0], shell[1:]...)
 			return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
 				var status *exec.ExitError
 				if err != nil && !errors.As(err, &status) {
@@ -242,11 +226,19 @@ ENV=/tmp/.tools/tui-env exec sh -i`, pauseStatus)
 		}
 		return m, m.watch()
 	case shellExit:
-		if v.id == "" || m.running[v.q.key] != v.id {
+		if v.id == "" || m.running[v.q.Key] != v.id {
 			return m, nil
 		}
 		m.busy = "stop"
-		return m, m.action("stop", v.q, false)
+		return m, m.action("stop", v.q)
+	case setupExit:
+		m.busy = ""
+		if v.err != nil {
+			m.notice = "Setup failed. Check your connection and press s to retry."
+			return m, nil
+		}
+		m.busy = "start"
+		return m, m.action("start", m.pending)
 	case taskStatus:
 		if v.id != m.watched {
 			return m, nil
@@ -255,11 +247,11 @@ ENV=/tmp/.tools/tui-env exec sh -i`, pauseStatus)
 		if v.err == nil && m.busy == "" {
 			prev := m.active()
 			m.running = v.running
-			if m.running[prev.key] != v.id {
-				if m.confirm == "stop" || m.confirm == "mongo-check" {
+			if m.running[prev.Key] != v.id {
+				if m.confirm == "stop" {
 					m.confirm = ""
 				}
-				m.notice = "Task closed • " + prev.slug
+				m.notice = "Task closed • " + prev.Slug
 			}
 		}
 		return m, m.watch()
@@ -281,12 +273,12 @@ ENV=/tmp/.tools/tui-env exec sh -i`, pauseStatus)
 				if m.mode == "edit" {
 					id = r.note.ID
 				}
-				saved, err := m.store.SaveNote(m.ctx, r.key, id, m.input.Value())
+				saved, err := m.app.Profile.SaveNote(m.ctx, r.Key, id, m.input.Value())
 				if err != nil {
 					m.notice = err.Error()
 					return m, nil
 				}
-				m.notice = "Note saved for " + r.slug
+				m.notice = "Note saved for " + r.Slug
 				if err := m.refresh(); err != nil {
 					m.notice = err.Error()
 				} else if m.tab == notes {
@@ -319,6 +311,37 @@ ENV=/tmp/.tools/tui-env exec sh -i`, pauseStatus)
 	return m, nil
 }
 
+func (m *model) random() {
+	if len(m.running) != 0 {
+		m.notice = "Finish or close the active task first."
+		return
+	}
+	q, err := m.app.Generate(m.category)
+	if errors.Is(err, core.ErrNoTemplate) {
+		m.notice = "No random labs for " + m.category + ". Press f to change category."
+		return
+	}
+	if err != nil {
+		m.notice = "Could not create a lab: " + err.Error()
+		return
+	}
+	m.questions[q.Key] = q
+	m.order = append(m.order, q.Key)
+	m.tab, m.query = browse, ""
+	if err := m.refresh(); err != nil {
+		m.notice = err.Error()
+		return
+	}
+	for i, r := range m.rows {
+		if r.Key == q.Key {
+			m.index = i
+			break
+		}
+	}
+	m.detail = true
+	m.notice = "New lab " + q.Slug + " • s start"
+}
+
 func (m *model) key(k string) tea.Cmd {
 	m.notice = ""
 	if m.confirm != "" {
@@ -329,7 +352,7 @@ func (m *model) key(k string) tea.Cmd {
 		}
 		if action == "delete" {
 			r := m.rows[m.index]
-			if err := m.store.RemoveNote(m.ctx, r.note.ID); err != nil {
+			if err := m.app.Profile.RemoveNote(m.ctx, r.note.ID); err != nil {
 				m.notice = err.Error()
 			} else if err = m.refresh(); err != nil {
 				m.notice = err.Error()
@@ -338,8 +361,12 @@ func (m *model) key(k string) tea.Cmd {
 			}
 			return nil
 		}
-		m.busy = strings.TrimPrefix(action, "mongo-")
-		return m.action(m.busy, m.pending, action != m.busy)
+		m.busy = action
+		if action == "setup" {
+			cmd := exec.CommandContext(m.ctx, m.setup[0], m.setup[1:]...)
+			return tea.ExecProcess(cmd, func(err error) tea.Msg { return setupExit{err} })
+		}
+		return m.action(action, m.pending)
 	}
 	if m.picker >= 0 {
 		switch k {
@@ -354,7 +381,7 @@ func (m *model) key(k string) tea.Cmd {
 		case "end":
 			m.picker = len(m.categories) - 1
 		case "enter", "right":
-			m.category = m.categories[m.picker].name
+			m.category = m.categories[m.picker].Name
 			m.picker, m.index, m.detail = -1, 0, false
 			m.filter()
 		case "q":
@@ -365,7 +392,7 @@ func (m *model) key(k string) tea.Cmd {
 	switch k {
 	case "f":
 		for i, g := range m.categories {
-			if g.name == m.category {
+			if g.Name == m.category {
 				m.picker = i
 				break
 			}
@@ -374,7 +401,7 @@ func (m *model) key(k string) tea.Cmd {
 
 	case "c", "d":
 		active := m.active()
-		if active.key == "" {
+		if active.Key == "" {
 			m.notice = "No active task. Press s to start."
 			return nil
 		}
@@ -383,12 +410,12 @@ func (m *model) key(k string) tea.Cmd {
 			m.confirm = "stop"
 			return nil
 		}
-		if _, ok := m.questions[active.key]; !ok {
+		if _, ok := m.questions[active.Key]; !ok {
 			m.notice = "Lab unavailable"
 			return nil
 		}
 		m.busy = "check"
-		return m.action("check", active, false)
+		return m.action("check", active)
 	case "q":
 		return tea.Quit
 	case "esc", "left":
@@ -424,13 +451,16 @@ func (m *model) key(k string) tea.Cmd {
 		m.input.SetValue(m.query)
 		m.input.CursorEnd()
 		return m.input.Focus()
+	case "g":
+		m.random()
+		return nil
 	case "r":
 		if err := m.refresh(); err != nil {
 			m.notice = err.Error()
 			return nil
 		}
 		m.busy = "refresh"
-		return m.action("refresh", question{}, false)
+		return m.action("refresh", core.Question{})
 	}
 	if len(m.rows) == 0 {
 		return nil
@@ -464,13 +494,13 @@ func (m *model) key(k string) tea.Cmd {
 		m.scroll = 0
 		m.solution, m.hint = k == "v" && !m.solution, k == "h" && !m.hint
 	case "b":
-		add := !strings.Contains(m.marks[r.key], "*")
-		if err := m.store.Bookmark(m.ctx, r.key, add); err != nil {
+		add := !m.marks[r.Key].Saved
+		if err := m.app.Profile.Bookmark(m.ctx, r.Key, add); err != nil {
 			m.notice = err.Error()
 			return nil
 		}
 		if add {
-			m.notice = "Bookmarked " + r.slug
+			m.notice = "Bookmarked " + r.Slug
 		} else {
 			m.notice = "Bookmark removed"
 		}
@@ -483,7 +513,7 @@ func (m *model) key(k string) tea.Cmd {
 		}
 		m.mode = "add"
 		m.input.Prompt = "Note  "
-		m.input.Placeholder = "Write a note for " + r.slug
+		m.input.Placeholder = "Write a note for " + r.Slug
 		m.input.Reset()
 		if k == "e" {
 			m.mode = "edit"
@@ -496,16 +526,16 @@ func (m *model) key(k string) tea.Cmd {
 			m.confirm = "delete"
 		}
 	case "s":
-		if len(m.running) != 0 && m.running[r.key] == "" {
+		if len(m.running) != 0 && m.running[r.Key] == "" {
 			m.notice = "Finish or close the active task first."
 			return nil
 		}
-		if _, ok := m.questions[r.key]; !ok {
+		if _, ok := m.questions[r.Key]; !ok {
 			m.notice = "Lab unavailable"
 			return nil
 		}
 		m.busy = "start"
-		return m.action(m.busy, r.question, false)
+		return m.action(m.busy, r.Question)
 	}
 	return nil
 }

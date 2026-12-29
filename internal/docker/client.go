@@ -31,14 +31,6 @@ func Exec(ctx context.Context, seconds int, input string, args ...string) (strin
 	return string(out), nil
 }
 
-func Stream(ctx context.Context, args ...string) error {
-	c := exec.CommandContext(ctx, "docker", args...)
-	c.Stdin = os.Stdin
-	c.Stdout = os.Stdout
-	c.Stderr = os.Stderr
-	return c.Run()
-}
-
 func CheckEngine(ctx context.Context) error {
 	endpoint := os.Getenv("DOCKER_HOST")
 	if endpoint == "" || os.Getenv("DOCKER_CONTEXT") != "" {

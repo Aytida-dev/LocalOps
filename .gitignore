@@ -1,5 +1,6 @@
 /localops
-/.tools/
+.env
+*.env
 *.test
 
 *.sqlite3*

@@ -53,7 +53,7 @@ func (m *model) details(r row, w int) []string {
 		lines = append(lines, strings.Split(ansi.Wrap(clean(body), w, ""), "\n")...)
 	}
 	if m.solution {
-		solution := strings.Join(r.exercise.Solutions, "\n")
+		solution := strings.Join(r.Exercise.Solutions, "\n")
 		if solution == "" {
 			solution = "No reference solution available."
 		}
@@ -61,14 +61,14 @@ func (m *model) details(r row, w int) []string {
 		return append(lines, strings.Split(ansi.Hardwrap(clean(solution), w, true), "\n")...)
 	}
 	if m.hint {
-		block("HINT", r.exercise.Hint)
+		block("HINT", r.Exercise.Hint)
 		return lines
 	}
-	lines = append(lines, strings.Split(bright.Render(ansi.Wrap(clean(r.exercise.Title), w, "")), "\n")...)
-	groups := strings.Join(lab.Categories(r.exercise.Topic), " · ")
+	lines = append(lines, strings.Split(bright.Render(ansi.Wrap(clean(r.Exercise.Title), w, "")), "\n")...)
+	groups := strings.Join(lab.Categories(r.Exercise.Topic), " · ")
 	lines = append(lines, strings.Split(mint.Render(ansi.Wrap(groups, w, "")), "\n")...)
-	meta := r.level + "  /  " + r.exercise.Topic
-	if m.running[r.key] != "" {
+	meta := r.Level + "  /  " + r.Exercise.Topic
+	if m.running[r.Key] != "" {
 		meta += "  /  RUNNING"
 	}
 	lines = append(lines, muted.Render(ansi.Truncate(clean(meta), w, "…")))
@@ -82,15 +82,15 @@ func (m *model) details(r row, w int) []string {
 		}
 		block(status+"   /   "+r.attempt.Elapsed.String(), fmt.Sprintf("%s  •  Session %d", r.attempt.Submitted.Format("02 Jan 2006 15:04:05 -0700"), r.attempt.Session))
 	}
-	block("OBJECTIVE", r.exercise.Task)
-	if r.reference != "" {
-		block("REFERENCE", r.reference)
+	block("OBJECTIVE", r.Exercise.Task)
+	if r.Reference != "" {
+		block("REFERENCE", r.Reference)
 	}
 	if m.tab != history {
 		count := 0
 		latest := ""
 		for _, a := range m.attempts {
-			if a.Lab != r.key {
+			if a.Lab != r.Key {
 				continue
 			}
 			if count == 0 {
@@ -108,7 +108,7 @@ func (m *model) details(r row, w int) []string {
 	}
 	if m.tab != notes {
 		for _, n := range m.entries {
-			if n.Lab == r.key {
+			if n.Lab == r.Key {
 				block(fmt.Sprintf("NOTE #%d", n.ID), n.Body)
 			}
 		}
@@ -141,34 +141,34 @@ func (m *model) listPane(w, h int) string {
 				cursor = "› "
 			}
 			star, pass := " ", " "
-			if strings.Contains(m.marks[r.key], "*") {
+			if m.marks[r.Key].Saved {
 				star = "★"
 			}
-			if strings.Contains(m.marks[r.key], "x") {
+			if m.marks[r.Key].Passed {
 				pass = "✓"
 			}
 			code := "   "
-			if r.key != r.slug {
-				code = fmt.Sprintf("%2s ", r.key)
+			if r.Key != r.Slug {
+				code = fmt.Sprintf("%2s ", r.Key)
 			}
-			label := code + r.slug
-			right := r.level
-			if m.running[r.key] != "" {
+			label := code + r.Slug
+			right := r.Level
+			if m.running[r.Key] != "" {
 				right = "● Live"
 			}
 			switch m.tab {
 			case history:
 				if inner >= 47 {
-					label = r.attempt.Submitted.Format("02 Jan 15:04") + "  " + r.slug
+					label = r.attempt.Submitted.Format("02 Jan 15:04") + "  " + r.Slug
 				} else {
-					label = r.slug
+					label = r.Slug
 				}
 				right = "FAIL " + r.attempt.Elapsed.String()
 				if r.attempt.Passed {
 					right = "PASS " + r.attempt.Elapsed.String()
 				}
 			case notes:
-				label = r.slug + " · " + strings.Join(strings.Fields(clean(r.note.Body)), " ")
+				label = r.Slug + " · " + strings.Join(strings.Fields(clean(r.note.Body)), " ")
 				right = fmt.Sprintf("#%d", r.note.ID)
 			}
 			if i == m.index {
@@ -197,14 +197,14 @@ func (m *model) View() tea.View {
 		v.AltScreen = true
 		return v
 	}
-	top := spread(logo.Render(" >_ LocalOps ")+"  "+muted.Render("Linux labs"), mint.Render(m.store.Name)+"  "+muted.Render(fmt.Sprintf("%d running", len(m.running))), w)
+	top := spread(logo.Render(" >_ LocalOps ")+"  "+muted.Render("Linux labs"), mint.Render(m.app.Profile.Name)+"  "+muted.Render(fmt.Sprintf("%d running", len(m.running))), w)
 	active := m.active()
-	if active.key != "" {
-		title := mint.Render("● Task started  ") + bright.Render(active.slug)
+	if active.Key != "" {
+		title := mint.Render("● Task started  ") + bright.Render(active.Slug)
 		if w >= 72 {
 			title = logo.Render(" >_ LocalOps ") + "  " + title
 		}
-		top = spread(title, muted.Render(m.store.Name), w)
+		top = spread(title, muted.Render(m.app.Profile.Name), w)
 	}
 	var nav []string
 	for i, tab := range tabs {
@@ -222,17 +222,17 @@ func (m *model) View() tea.View {
 		items := []string{spread(mint.Render("CATEGORY"), muted.Render("PASSED / LABS"), inner)}
 		for i := start; i < min(start+n, len(m.categories)); i++ {
 			g := m.categories[i]
-			name := g.name
+			name := g.Name
 			if name == "" {
 				name = "All categories"
 			}
-			if g.name == m.category {
+			if g.Name == m.category {
 				name += "  ✓"
 			}
-			progress := fmt.Sprintf("%2d / %2d", g.passed, g.total)
+			progress := fmt.Sprintf("%2d / %2d", g.Passed, g.Total)
 			if w >= 64 {
 				width := min(24, w-52)
-				filled := width * g.passed / max(1, g.total)
+				filled := width * g.Passed / max(1, g.Total)
 				progress = strings.Repeat("━", filled) + strings.Repeat("─", width-filled) + "   " + progress
 			}
 			if i == m.picker {
@@ -282,7 +282,7 @@ func (m *model) View() tea.View {
 				tail = fmt.Sprintf("%d/%d", min(offset+n, len(lines)), len(lines))
 			}
 		}
-		title := spread(mint.Render(r.slug), muted.Render(tail), rw-4)
+		title := spread(mint.Render(r.Slug), muted.Render(tail), rw-4)
 		text := []string{title}
 		for _, line := range lines[offset:min(offset+n, len(lines))] {
 			text = append(text, ansi.Truncate(line, rw-4, "…"))
@@ -299,13 +299,13 @@ func (m *model) View() tea.View {
 		info = muted.Render("↑↓ scroll   esc back   enter start")
 	}
 	keys := "s start   c check   d stop   b bookmark   n note"
-	more := "h hint   v solution   r refresh   q quit"
+	more := "g random  h hint  v solution  r refresh  q quit"
 	if m.tab == notes {
 		more = "e edit   x delete   h hint   v solution   q quit"
 	}
-	if active.key != "" {
+	if active.Key != "" {
 		keys = "c submit task   d close task   b mark   n note"
-		if len(m.rows) > 0 && m.rows[m.index].key == active.key {
+		if len(m.rows) > 0 && m.rows[m.index].Key == active.Key {
 			keys = "s resume  c submit  d close  b mark  n note"
 		}
 		if m.detail {
@@ -326,7 +326,7 @@ func (m *model) View() tea.View {
 	}
 	if m.mode != "" {
 		if m.mode != "search" && m.notice == "" {
-			info = muted.Render("Note for " + m.rows[m.index].slug)
+			info = muted.Render("Note for " + m.rows[m.index].Slug)
 		}
 		keys = "enter save   esc cancel"
 		more = ""
@@ -336,12 +336,12 @@ func (m *model) View() tea.View {
 		}
 	}
 	if m.confirm != "" {
-		prompt := "Start the existing MongoDB container?"
+		prompt := "Delete this note?"
 		switch m.confirm {
-		case "delete":
-			prompt = "Delete this note?"
 		case "stop":
-			prompt = "Close " + m.pending.slug + " and discard its files?"
+			prompt = "Close " + m.pending.Slug + " and discard its files?"
+		case "setup":
+			prompt = "This lab needs a one-time image download. Get it now?"
 		}
 		info = gold.Bold(true).Render(prompt)
 		keys = "y confirm   esc cancel"

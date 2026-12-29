@@ -14,6 +14,14 @@ import (
 
 var validID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
 
+func Topics() []string {
+	var names []string
+	for _, t := range topics {
+		names = append(names, t.name)
+	}
+	return names
+}
+
 func Build(prompt, name string, seed int) (string, lab.Exercise, error) {
 	l := lab.Exercise{Seed: seed}
 	if seed < 0 || seed >= 1_000_000_000 {
@@ -23,12 +31,6 @@ func Build(prompt, name string, seed int) (string, lab.Exercise, error) {
 		return "", l, errors.New("prompt is too long")
 	}
 	terms := strings.NewReplacer("-", " ", "_", " ").Replace(strings.ToLower(prompt))
-	switch lab.NormalizeName(prompt) {
-	case "3", "noisy-telemetry":
-		terms = "processes"
-	case "49", "report-totals", "report-totals":
-		terms = "csv"
-	}
 	r := newVariant(seed)
 	var selected, tasks, hints, setup, checks []string
 	label := "Mixed incident"
@@ -51,7 +53,7 @@ func Build(prompt, name string, seed int) (string, lab.Exercise, error) {
 		l.Solutions = append(l.Solutions, s.fix)
 	}
 	if len(selected) == 0 {
-		return "", l, errors.New("no supported topic. Run ./localops topics")
+		return "", l, errors.New("no supported topic")
 	}
 	if name == "" {
 		prefix := "mixed"

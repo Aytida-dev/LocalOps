@@ -69,7 +69,7 @@ func Open(ctx context.Context, name string) (*Store, error) {
 	if err = row.Scan(&s.ID, &s.Name, &s.Owner); err != nil {
 		db.Close()
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("unknown profile %q. Use ./localops user list", name)
+			return nil, fmt.Errorf("unknown profile %q in LOCALOPS_USER", name)
 		}
 		return nil, err
 	}
@@ -167,12 +167,25 @@ func (s *Store) SelectUser(ctx context.Context, action, name string) error {
 			return fmt.Errorf("unknown profile %q", name)
 		}
 	default:
-		return errors.New("use ./localops user add NAME or user use NAME")
+		return errors.New("unknown profile action")
 	}
 	return nil
 }
 
-func (s *Store) Marks(ctx context.Context) (map[string]string, error) {
+type Mark struct{ Passed, Saved bool }
+
+func (m Mark) String() string {
+	text := "[ ]"
+	if m.Passed {
+		text = "[x]"
+	}
+	if m.Saved {
+		text += " *"
+	}
+	return text
+}
+
+func (s *Store) Marks(ctx context.Context) (map[string]Mark, error) {
 	rows, err := s.QueryContext(ctx, `SELECT lab,MAX(done),MAX(star) FROM (
  SELECT lab,1 done,0 star FROM completions WHERE user_id=?
  UNION ALL SELECT lab,0,1 FROM bookmarks WHERE user_id=?
@@ -181,19 +194,12 @@ func (s *Store) Marks(ctx context.Context) (map[string]string, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	marks := map[string]string{}
+	marks := map[string]Mark{}
 	for rows.Next() {
 		var key string
-		var done, star bool
-		if err = rows.Scan(&key, &done, &star); err != nil {
+		var mark Mark
+		if err = rows.Scan(&key, &mark.Passed, &mark.Saved); err != nil {
 			return nil, err
-		}
-		mark := "[ ]"
-		if done {
-			mark = "[x]"
-		}
-		if star {
-			mark += " *"
 		}
 		marks[key] = mark
 	}

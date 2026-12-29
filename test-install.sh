@@ -1,11 +1,6 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-if [ ! -x ./localops ]; then
-    CGO_ENABLED=0 go build -trimpath -buildvcs=false -o localops ./cmd/localops
-fi
-./localops --version
-if ! ./localops doctor; then
-    ./localops prepare
-fi
-./localops test
+docker image inspect alpine:3.22 >/dev/null 2>&1 || docker pull alpine:3.22
+CGO_ENABLED=0 go build -trimpath -buildvcs=false -o localops ./cmd/localops
+LOCALOPS_TEST_DOCKER=1 go test -count=1 -run TestLocalLabs ./internal/docker
