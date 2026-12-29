@@ -8,6 +8,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	lg "charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"localops/internal/lab"
 )
 
 var (
@@ -63,6 +65,8 @@ func (m *model) details(r row, w int) []string {
 		return lines
 	}
 	lines = append(lines, strings.Split(bright.Render(ansi.Wrap(clean(r.exercise.Title), w, "")), "\n")...)
+	groups := strings.Join(lab.Categories(r.exercise.Topic), " · ")
+	lines = append(lines, strings.Split(mint.Render(ansi.Wrap(groups, w, "")), "\n")...)
 	meta := r.level + "  /  " + r.exercise.Topic
 	if m.running[r.key] != "" {
 		meta += "  /  RUNNING"
@@ -122,7 +126,9 @@ func (m *model) listPane(w, h int) string {
 	lines := []string{spread(mint.Render(title), muted.Render("★ saved   ✓ pass"), inner)}
 	if len(m.rows) == 0 {
 		msg := "No results. Press Esc to clear search."
-		if m.query == "" {
+		if m.category != "" && m.query == "" {
+			msg = "No matches here. Esc clears the category."
+		} else if m.query == "" {
 			msg = []string{"No labs available.", "Press b on a lab to save it.", "Submit with c to see your results.", "Press n on a lab to add a note."}[m.tab]
 		}
 		lines = append(lines, "", muted.Render(msg))
@@ -209,12 +215,49 @@ func (m *model) View() tea.View {
 			nav = append(nav, muted.Render(name))
 		}
 	}
+	if m.picker >= 0 {
+		n := h - 9
+		inner := w - 4
+		start := min(max(0, m.picker-n/2), max(0, len(m.categories)-n))
+		items := []string{spread(mint.Render("CATEGORY"), muted.Render("PASSED / LABS"), inner)}
+		for i := start; i < min(start+n, len(m.categories)); i++ {
+			g := m.categories[i]
+			name := g.name
+			if name == "" {
+				name = "All categories"
+			}
+			if g.name == m.category {
+				name += "  ✓"
+			}
+			progress := fmt.Sprintf("%2d / %2d", g.passed, g.total)
+			if w >= 64 {
+				width := min(24, w-52)
+				filled := width * g.passed / max(1, g.total)
+				progress = strings.Repeat("━", filled) + strings.Repeat("─", width-filled) + "   " + progress
+			}
+			if i == m.picker {
+				items = append(items, selected.Render(spread("› "+name, progress, inner)))
+			} else {
+				items = append(items, spread("  "+name, muted.Render(progress), inner))
+			}
+		}
+		pane := frame.Width(w).Height(n + 3).Render(strings.Join(items, "\n"))
+		v := tea.NewView(strings.Join([]string{top, strings.Join(nav, "  "), lilac.Render("Filter by category"), pane, muted.Render("Progress across all labs in this profile"), bright.Render("↑↓ select   enter apply   esc cancel"), muted.Render("Mixed labs appear in each relevant category.")}, "\n"))
+		v.AltScreen = true
+		return v
+	}
 	search := muted.Render("/ Search by name, ID, topic or difficulty")
 	if m.query != "" {
 		search = lilac.Render("/ ") + clean(m.query) + "   " + muted.Render("esc clear")
 	}
 	if m.mode != "" {
 		search = m.input.View()
+	} else {
+		label := "f Categories"
+		if m.category != "" {
+			label = "f " + m.category
+		}
+		search = mint.Render(label) + "   " + search
 	}
 	n := h - 9
 	left := w

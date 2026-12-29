@@ -150,13 +150,13 @@ func TestSingleActiveTask(t *testing.T) {
 	if shell == nil {
 		t.Fatal("missing inline shell")
 	}
-	m.Update(result{action: "shell"})
+	m.Update(result{action: "pause"})
 	m.query = "backup"
 	m.filter()
 	if m.key("s") == nil {
 		t.Fatal("cannot resume active task")
 	}
-	m.Update(result{action: "shell"})
+	m.Update(result{action: "pause"})
 	m.key("4")
 	if !strings.Contains(ansi.Strip(m.View().Content), "Task started  backup") {
 		t.Fatal("missing persistent banner")
@@ -194,5 +194,99 @@ func TestExactLabBeforeTaskText(t *testing.T) {
 	m.filter()
 	if len(m.rows) == 0 || m.rows[0].key != "release" {
 		t.Fatal("expected an exact lab first")
+	}
+}
+
+func TestExitReleasesTask(t *testing.T) {
+	m := testModel(t)
+	q := m.questions["backup"]
+	m.Update(result{action: "start", q: q, running: map[string]string{"backup": "one"}})
+	if _, cmd := m.Update(shellExit{q: q, id: "old"}); cmd != nil || m.busy != "" {
+		t.Fatal("stale exit tried to stop a different session")
+	}
+	if _, cmd := m.Update(shellExit{q: q, id: "one"}); cmd == nil || m.busy != "stop" {
+		t.Fatal("exit did not request cleanup")
+	}
+	m.Update(result{action: "stop", q: q, running: map[string]string{}})
+	if m.active().key != "" || m.watched != "" || strings.Contains(ansi.Strip(m.View().Content), "Task started") {
+		t.Fatal("task still live")
+	}
+	if m.key("s") == nil {
+		t.Fatal("cannot launch next task")
+	}
+}
+
+func TestCategoryFilterAndProgress(t *testing.T) {
+	m := testModel(t)
+	ctx := t.Context()
+	for _, key := range []string{"3", "1"} {
+		if err := m.store.Bookmark(ctx, key, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.store.SaveNote(ctx, key, 0, "review"); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.store.BeginLab(ctx, key, key, "detached", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.store.Submit(ctx, key, time.Now(), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.refresh(); err != nil {
+		t.Fatal(err)
+	}
+	if m.categories[0].total != len(m.order) || m.categories[0].passed != 2 {
+		t.Fatal(m.categories)
+	}
+	m.key("f")
+	for _, size := range [][2]int{{48, 14}, {80, 24}, {125, 30}} {
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		m.key("end")
+		screen := m.View().Content
+		if lg.Width(screen) > size[0] || lg.Height(screen) != size[1] || !strings.Contains(screen, "Shell & Data") {
+			t.Fatal(ansi.Strip(screen))
+		}
+	}
+	m.key("home")
+	for _, g := range m.categories {
+		if g.name == "Linux Processes" {
+			break
+		}
+		m.key("down")
+	}
+	if m.categories[m.picker].passed != 1 {
+		t.Fatal(m.categories)
+	}
+	m.key("enter")
+	if m.category != "Linux Processes" || len(m.rows) < 5 {
+		t.Fatal(m.category, len(m.rows))
+	}
+	m.query = "easy"
+	m.filter()
+	if len(m.rows) != 1 || m.rows[0].key != "3" {
+		t.Fatal("search ignored category")
+	}
+	for _, tab := range []string{"2", "3", "4"} {
+		m.key(tab)
+		if len(m.rows) != 1 || m.rows[0].key != "3" {
+			t.Fatal("tab filter", tab)
+		}
+	}
+	m.key("f")
+	m.key("home")
+	m.key("esc")
+	if m.category != "Linux Processes" {
+		t.Fatal("cancel changed filter")
+	}
+	m.key("esc")
+	if m.category != "" || len(m.rows) != 2 {
+		t.Fatal("clear category")
+	}
+	m.key("1")
+	for _, r := range m.rows {
+		if r.exercise.Catalog && lab.Categories(r.exercise.Topic)[0] == "Other" {
+			t.Fatal("missing category", r.slug)
+		}
 	}
 }

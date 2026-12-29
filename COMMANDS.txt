@@ -7,10 +7,18 @@ TERMINAL INTERFACE  |  Bubble Tea
   ./localops                             Open the TUI in a terminal.
   ./localops tui noisy-telemetry              Open with a search applied.
   ./localops --user sam tui              Use another existing profile.
+  ./localops categories                  See categories, total labs and your passes.
+  ./localops categories database         List database labs offline.
+  ./localops tui --category "Linux Processes"
+                                         Open a filtered lab list.
+  ./localops tui --headless --category backend nginx
+                                         Search within Backend without a TTY.
   ./localops tui --headless 3            Print a search result without a TTY.
 
   1 Labs   2 Bookmarks   3 History   4 Notes   Tab next   Shift+Tab previous
-  /  Search the tab. Enter applies the filter. Esc clears it.
+  f  Choose a category with Up/Down and Enter. Select All categories to reset.
+  /  Search within the filter. Esc clears the search, then the category.
+  Filters carry across tabs. Mixed labs count in each relevant category.
   Up/Down or j/k  Move or scroll. Enter opens details. Esc goes back.
   s  Open or resume the selected lab in this terminal.
   c  Submit the active task. A pass closes it. A failure lets you retry.
@@ -18,10 +26,10 @@ TERMINAL INTERFACE  |  Bubble Tea
   h  Toggle hint.       v  Reveal or hide the reference solution.
   d  Close the active task with y.     r  Refresh.   q  Quit.
 
-  Inside the shell, check is for practice. Type exit to return to the TUI
-  without submitting or losing your work. Press s on the active lab to resume.
-  Finish or close the active task before starting another. Quitting the TUI
-  leaves the lab running until you close it or its two-hour limit expires.
+  In a TUI lab, exit removes the container without submitting. You can
+  immediately start another lab. Type pause to keep your work and return
+  to the TUI, then press c to submit or s on that lab to resume it.
+  The in-lab check is for practice. A paused lab keeps its two-hour timer.
 
   Run in Linux or WSL 2. No desktop is required. Minimum size 48 x 14.
   Browse offline. Start Docker to run labs. Catalog labs also use MongoDB.
@@ -122,7 +130,8 @@ INSIDE THE CONTAINER  |  Work in /tmp
   task                                   Repeat the objectives.
   hint                                   Show clues for the tasks.
   check                                  Test your fix. Retry as often as needed.
-  exit                                   Leave the shell. See the host commands above.
+  exit                                   In a TUI lab, discard the task and free the slot.
+  pause                                  TUI only. Keep the lab for submission or retry.
 
                                             Search by name.
                                             Look up a scenario URL.

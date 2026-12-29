@@ -13,6 +13,11 @@ import (
 	"localops/internal/docker"
 )
 
+type shellExit struct {
+	q  question
+	id string
+}
+
 type taskStatus struct {
 	id      string
 	running map[string]string
@@ -165,8 +170,8 @@ func (m *model) finish(r result) {
 	if r.action == "refresh" {
 		return
 	}
-	if r.action == "shell" {
-		m.notice = "Shell closed • s resume • c submit • d close"
+	if r.action == "pause" {
+		m.notice = "Paused • s resume • c submit • d close"
 		return
 	}
 	if r.action == "stop" {
@@ -217,10 +222,31 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.finish(v)
 		if v.action == "start" && v.err == nil {
 			id := v.running[v.q.key]
-			cmd := exec.CommandContext(m.ctx, "docker", "exec", "-it", id, "sh", "-c", `task; printf '\nPractice with check. Type exit, then press c in LocalOps to submit.\n'; exec sh -i`)
-			return m, tea.ExecProcess(cmd, func(err error) tea.Msg { return result{action: "shell", err: err} })
+			// The shell function returns a reserved status only for an explicit pause.
+			const pauseStatus = 42
+			script := fmt.Sprintf(`task
+printf '\nexit discards this lab. Type pause to return and submit with c.\n'
+echo 'pause() { exit %d; }' > /tmp/.tools/tui-env
+ENV=/tmp/.tools/tui-env exec sh -i`, pauseStatus)
+			cmd := exec.CommandContext(m.ctx, "docker", "exec", "-it", id, "sh", "-c", script)
+			return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
+				var status *exec.ExitError
+				if err != nil && !errors.As(err, &status) {
+					return result{action: "shell", err: err}
+				}
+				if status != nil && status.ExitCode() == pauseStatus {
+					return result{action: "pause"}
+				}
+				return shellExit{q: v.q, id: id}
+			})
 		}
 		return m, m.watch()
+	case shellExit:
+		if v.id == "" || m.running[v.q.key] != v.id {
+			return m, nil
+		}
+		m.busy = "stop"
+		return m, m.action("stop", v.q, false)
 	case taskStatus:
 		if v.id != m.watched {
 			return m, nil
@@ -315,7 +341,37 @@ func (m *model) key(k string) tea.Cmd {
 		m.busy = strings.TrimPrefix(action, "mongo-")
 		return m.action(m.busy, m.pending, action != m.busy)
 	}
+	if m.picker >= 0 {
+		switch k {
+		case "esc", "f", "left":
+			m.picker = -1
+		case "up", "k":
+			m.picker = max(0, m.picker-1)
+		case "down", "j":
+			m.picker = min(len(m.categories)-1, m.picker+1)
+		case "home":
+			m.picker = 0
+		case "end":
+			m.picker = len(m.categories) - 1
+		case "enter", "right":
+			m.category = m.categories[m.picker].name
+			m.picker, m.index, m.detail = -1, 0, false
+			m.filter()
+		case "q":
+			return tea.Quit
+		}
+		return nil
+	}
 	switch k {
+	case "f":
+		for i, g := range m.categories {
+			if g.name == m.category {
+				m.picker = i
+				break
+			}
+		}
+		return nil
+
 	case "c", "d":
 		active := m.active()
 		if active.key == "" {
@@ -340,6 +396,9 @@ func (m *model) key(k string) tea.Cmd {
 			m.detail, m.solution, m.hint = false, false, false
 			m.scroll = 0
 		} else {
+			if m.query == "" {
+				m.category = ""
+			}
 			m.query = ""
 			m.index = 0
 			m.filter()

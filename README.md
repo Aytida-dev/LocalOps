@@ -32,6 +32,7 @@ Browsing reads the bundled catalog and local JSON labs, including generated labs
 | Keys | Action |
 | --- | --- |
 | `1` through `4`, `Tab`, `Shift+Tab` | Browse Labs, Bookmarks, History and Notes |
+| `f`, `↑` `↓`, `Enter` | Choose a category or return to All categories |
 | `/`, type, `Enter` | Filter the current tab by ID, name, topic or difficulty. In Notes you can search note text too |
 | `↑` `↓`, `j` `k`, `PgUp` `PgDn` | Move through results or scroll the open question |
 | `Enter`, `Esc` | Open details or go back. Esc in the list clears the filter |
@@ -44,13 +45,38 @@ Browsing reads the bundled catalog and local JSON labs, including generated labs
 | `d`, `y` | Close the active task and discard its temporary files |
 | `r`, `q` | Refresh activity or quit the interface |
 
-**One active task per profile.** Select a question and press `s` to open the lab shell in the current terminal. Use `task`, `hint` and `check` for practice. Type `exit` to return to the TUI. Your changes and timer stay intact. The **Task started** banner shows which lab is running.
+**One active task per profile.** Select a question and press `s` to open the lab shell in the current terminal. Use `task`, `hint` and `check` for practice. Type `exit` to remove the container, clear the live status and start another lab. This discards temporary files without recording a submission.
 
-- Press `s` on that lab to resume it. Finish or close it before starting another task.
+- To keep your work for grading, type `pause` instead. The TUI shows **Task started** while the lab and timer keep running. Press `s` on that lab to resume it.
 - Press `c` from any tab to submit. A failed check keeps the lab running. A pass saves your result and removes the lab. Press `3` to review your history.
 - Press `d` then `y` to discard the active task without submitting. Quitting the TUI leaves the lab running until you close it or its two-hour lifetime expires. The standalone CLI commands `start` and `shell` still grade on exit.
 
 At 78 columns or more you get a side-by-side preview. In smaller windows press `Enter` to read the selected question. The minimum size is 48 columns by 14 rows. For a plain-text result, use `./localops tui --headless 3`. With redirected input or output, `tui` automatically prints the filtered list and exits. A single match includes the task. The existing CLI commands remain available for automation.
+
+## Browse by category
+
+Press `f` to see your progress across the full library. Choose a category with the arrow keys and press `Enter`. The selection follows you across Labs, Bookmarks, History and Notes. Use `/` to search within that category. In the list, `Esc` clears the current search first, then clears the category. Press `Esc` while the menu is open to cancel a change.
+
+```sh
+./localops categories
+./localops categories database
+./localops tui --category "Linux Processes"
+./localops tui --headless --category backend nginx
+```
+
+| Category | Examples |
+| --- | --- |
+| Linux Processes | Process management, file descriptors, namespaces |
+| Databases | PostgreSQL, database connectivity |
+| Backend | Nginx, HTTP, Gunicorn, Java |
+| Networking | DNS, routing, listening ports |
+| Containers & Kubernetes | Entrypoints, pod configuration, service selectors |
+| Security | TLS certificates, SSH, HTTP hardening |
+| Files & Storage | Permissions, links, archives, disk usage |
+| Logs & Monitoring | Access logs, event ordering, error rates |
+| Shell & Data | JSON, CSV, text encoding, shell arithmetic |
+
+Categories come from each lab's topic. The same mapping works offline for bundled and generated labs. A mixed lab can appear in multiple categories. The full library counts each lab once. Pass totals count completed labs for your profile, regardless of how many attempts you made. Topics outside the mapping appear under Other. To extend the mapping, edit `internal/lab/categories.go` and rebuild.
 
 ## Profiles and personal data
 

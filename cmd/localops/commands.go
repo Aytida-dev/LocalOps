@@ -47,6 +47,14 @@ func run(ctx context.Context, root string, args []string) error {
 	if len(rest) == 1 && (rest[0] == "--help" || rest[0] == "-h") && cmd != "generate" && cmd != "viewer" {
 		cmd = "help"
 	}
+	if cmd == "categories" {
+		cmd = "tui"
+		if len(rest) == 0 {
+			rest = []string{"--categories"}
+		} else {
+			rest = []string{"--headless", "--category", strings.Join(rest, " ")}
+		}
+	}
 	switch cmd {
 	case "--version", "version":
 		fmt.Println("LocalOps", runtime.Version())
@@ -121,7 +129,7 @@ func run(ctx context.Context, root string, args []string) error {
 		fmt.Println("LOCALOPS  /  Linux troubleshooting")
 		for _, key := range slices.Sorted(maps.Keys(labs)) {
 			l := labs[key]
-			fmt.Printf("%-5s %-20s %-25s %s\n", mark(key), key, l.Title, l.Topic)
+			fmt.Printf("%-5s %-20s %-25s %s\n", mark(key), key, l.Title, lab.TopicLabel(l.Topic))
 		}
 		fmt.Println("\n./localops start backup   |   ./localops catalog for MongoDB labs")
 		return nil
@@ -147,7 +155,7 @@ func run(ctx context.Context, root string, args []string) error {
 		}
 		switch cmd {
 		case "show":
-			fmt.Printf("%s  /  %s  /  %s\n%s\n", key, exercise.Title, exercise.Topic, exercise.Task)
+			fmt.Printf("%s  /  %s  /  %s\n%s\n", key, exercise.Title, lab.TopicLabel(exercise.Topic), exercise.Task)
 			return nil
 		case "solution":
 			if len(exercise.Solutions) == 0 {
@@ -191,7 +199,7 @@ func run(ctx context.Context, root string, args []string) error {
 		for _, d := range docs {
 			key := strconv.Itoa(d.ID)
 			if cmd == "catalog" {
-				fmt.Printf("%-5s %2d  %-22s %-21s %s  (%s)\n", mark(key), d.ID, d.Slug, d.Topic, d.Title, d.Mode)
+				fmt.Printf("%-5s %2d  %-22s %-21s %s  (%s)\n", mark(key), d.ID, d.Slug, lab.TopicLabel(d.Topic), d.Title, d.Mode)
 				continue
 			}
 			if err := docker.Validate(ctx, key, d.Exercise()); err != nil {

@@ -13,6 +13,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/spf13/pflag"
 	"golang.org/x/term"
 
 	"localops/internal/catalog"
@@ -40,7 +41,15 @@ type row struct {
 	note    personal.Entry
 }
 
+type category struct {
+	name          string
+	total, passed int
+}
+
 type model struct {
+	categories                         []category
+	category                           string
+	picker                             int
 	ctx                                context.Context
 	store                              *personal.Store
 	questions                          map[string]question
@@ -59,16 +68,44 @@ type model struct {
 }
 
 func Run(ctx context.Context, root string, store *personal.Store, labs map[string]lab.Exercise, args []string) error {
-	headless := !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd()))
-	if len(args) > 0 && args[0] == "--headless" {
-		headless = true
-		args = args[1:]
+	flags := pflag.NewFlagSet("tui", pflag.ContinueOnError)
+	headless := flags.Bool("headless", false, "print matching labs")
+	summary := flags.Bool("categories", false, "list category progress")
+	group := flags.String("category", "", "filter by category")
+	if err := flags.Parse(args); err != nil {
+		return err
 	}
-	m, err := load(ctx, root, store, labs, strings.Join(args, " "))
+	m, err := load(ctx, root, store, labs, strings.Join(flags.Args(), " "))
 	if err != nil {
 		return err
 	}
-	if headless {
+	if *summary {
+		fmt.Printf("Profile %s  /  %d unique labs\n", store.Name, len(m.order))
+		fmt.Printf("%-26s %6s %7s\n", "Category", "Labs", "Passed")
+		for _, g := range m.categories[1:] {
+			fmt.Printf("%-26s %6d %7d\n", g.name, g.total, g.passed)
+		}
+		return nil
+	}
+	if *group != "" {
+		key := lab.NormalizeName(*group)
+		if key == "db" {
+			key = "databases"
+		}
+		for _, g := range m.categories[1:] {
+			if key != "" && strings.Contains(lab.NormalizeName(g.name), key) {
+				if m.category != "" {
+					return fmt.Errorf("ambiguous category %q. Run ./localops categories", *group)
+				}
+				m.category = g.name
+			}
+		}
+		if m.category == "" {
+			return fmt.Errorf("unknown category %q. Run ./localops categories", *group)
+		}
+		m.filter()
+	}
+	if *headless || !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		fmt.Printf("LocalOps  /  %s  /  %d matches\n", store.Name, len(m.rows))
 		for _, r := range m.rows {
 			id := r.key
@@ -79,7 +116,7 @@ func Run(ctx context.Context, root string, store *personal.Store, labs map[strin
 			if mark == "" {
 				mark = "[ ]"
 			}
-			fmt.Printf("%-5s %-4s %-21s %-8s %s  (%s)\n", mark, id, r.slug, r.level, clean(r.exercise.Title), clean(r.exercise.Topic))
+			fmt.Printf("%-5s %-4s %-21s %-8s %s  (%s)\n", mark, id, r.slug, r.level, clean(r.exercise.Title), clean(lab.TopicLabel(r.exercise.Topic)))
 		}
 		if len(m.rows) == 1 {
 			fmt.Println(clean(m.rows[0].exercise.Task))
@@ -99,7 +136,7 @@ func load(ctx context.Context, root string, store *personal.Store, labs map[stri
 		return nil, err
 	}
 	slices.SortFunc(docs, func(a, b catalog.Document) int { return a.ID - b.ID })
-	m := &model{ctx: ctx, store: store, questions: map[string]question{}, query: query, input: textinput.New(), width: 100, height: 28}
+	m := &model{picker: -1, ctx: ctx, store: store, questions: map[string]question{}, query: query, input: textinput.New(), width: 100, height: 28}
 	for _, d := range docs {
 		key := strconv.Itoa(d.ID)
 		m.order = append(m.order, key)
@@ -125,6 +162,27 @@ func (m *model) refresh() error {
 	if m.entries, err = m.store.Entries(m.ctx, "notes", ""); err != nil {
 		return err
 	}
+	counts := map[string]category{}
+	all := category{total: len(m.order)}
+	for _, key := range m.order {
+		passed := strings.Contains(m.marks[key], "[x]")
+		if passed {
+			all.passed++
+		}
+		for _, group := range lab.Categories(m.questions[key].exercise.Topic) {
+			g := counts[group]
+			g.name = group
+			g.total++
+			if passed {
+				g.passed++
+			}
+			counts[group] = g
+		}
+	}
+	m.categories = []category{all}
+	for _, name := range slices.Sorted(maps.Keys(counts)) {
+		m.categories = append(m.categories, counts[name])
+	}
 	m.filter()
 	return nil
 }
@@ -138,13 +196,17 @@ func (m *model) filter() {
 		if !ok {
 			q = question{key: key, slug: key, level: "Missing", exercise: lab.Exercise{Title: "Lab unavailable"}}
 		}
+		groups := lab.Categories(q.exercise.Topic)
+		if m.category != "" && !slices.Contains(groups, m.category) {
+			return
+		}
 		if query != "" {
 			if lab.NumericID.MatchString(query) {
 				if key != query {
 					return
 				}
 			} else {
-				text := lab.NormalizeName(strings.Join([]string{key, q.slug, q.level, q.reference, q.exercise.Title, q.exercise.Topic, q.exercise.Task, n.Body}, " "))
+				text := lab.NormalizeName(strings.Join([]string{key, q.slug, q.level, q.reference, q.exercise.Title, q.exercise.Topic, strings.Join(groups, " "), q.exercise.Task, n.Body}, " "))
 				for _, t := range terms {
 					if !strings.Contains(text, t) {
 						return

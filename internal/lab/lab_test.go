@@ -41,3 +41,16 @@ func TestNormalizeName(t *testing.T) {
 		}
 	}
 }
+
+func TestCategories(t *testing.T) {
+	for topic, want := range map[string]string{
+		"PostgreSQL": "Databases", "Processes": "Linux Processes", "Gunicorn": "Backend",
+		"permissions, symlinks, logs": "Files & Storage, Logs & Monitoring",
+		"ports, csv, processes":       "Networking, Shell & Data, Linux Processes",
+		"custom":                      "Other",
+	} {
+		if got := strings.Join(Categories(topic), ", "); got != want {
+			t.Errorf("%s: got %s, want %s", topic, got, want)
+		}
+	}
+}
