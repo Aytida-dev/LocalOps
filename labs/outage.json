@@ -1,0 +1,8 @@
+{
+  "title": "The worst minute",
+  "topic": "Log analysis",
+  "task": "Inspect access.log (HH:MM:SS path status). Find the minute with the most 5xx responses across all paths. Save a single line in answer.txt containing HH:MM and the count separated by one space.",
+  "hint": "Filter on the third column with awk. Group by the first five characters of the timestamp, then count and sort numerically.",
+  "setup": "awk 'BEGIN {for(i=0;i<600;i++){m=int(i/60); printf \"14:%02d:%02d /%s %d\\n\",m,i%60,(i%2?\"pay\":\"cart\"),(i%60 < (m*7+3)%23 ? (i%2?503:500) : (i%5?200:404))}}' > access.log",
+  "check": "test \"$(cat answer.txt)\" = '14:06 22'"
+}

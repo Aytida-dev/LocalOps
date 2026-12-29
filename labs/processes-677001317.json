@@ -1,0 +1,12 @@
+{
+  "title": "Frozen worker #677001317",
+  "topic": "processes",
+  "seed": 677001317,
+  "task": "1. The sync worker has stopped advancing. Resume the original process without restarting it. Its counter in sync/count must keep increasing.",
+  "hint": "1. Inspect ps -o pid,stat,args and sync/pid. Which signal continues a stopped process?",
+  "setup": "mkdir sync\ncat > sync/worker.sh <<'JOB'\nn=0\nkill -STOP \"$$\"\nwhile :; do\n    n=$((n + 1))\n    echo \"$n\" > sync/next\n    mv sync/next sync/count\n    sleep 1\ndone\nJOB\necho 0 > sync/count\nsh sync/worker.sh </dev/null >/dev/null 2>&1 &\npid=$!\necho \"$pid\" > sync/pid\ntries=0\nuntil grep -q '^State:.*T' \"/proc/$pid/status\"; do\n    tries=$((tries + 1))\n    test \"$tries\" -lt 50\n    sleep 0.05\ndone",
+  "check": "(\npid=$(cat sync/pid) &&\ntest -d \"/proc/$pid\" &&\n! grep -q '^State:.*T' \"/proc/$pid/status\" &&\nbefore=$(cat sync/count) &&\nsleep 2 &&\ntest -d \"/proc/$pid\" &&\ntest \"$(cat sync/count)\" -gt \"$before\" \n) || { echo 'Task 1 needs attention (processes).'; exit 1; }",
+  "solutions": [
+    "kill -CONT \"$(cat sync/pid)\""
+  ]
+}

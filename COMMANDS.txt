@@ -1,0 +1,139 @@
+LOCALOPS  |  Linux and WSL 2
+Run host commands from the LocalOps folder. Replace LAB with an ID from list.
+  ./localops --version                   Show the Go version used to build this CLI.
+  go build -o localops ./cmd/localops    Rebuild using Go 1.27.5 or later.
+
+TERMINAL INTERFACE  |  Bubble Tea
+  ./localops                             Open the TUI in a terminal.
+  ./localops tui noisy-telemetry              Open with a search applied.
+  ./localops --user sam tui              Use another existing profile.
+  ./localops tui --headless 3            Print a search result without a TTY.
+
+  1 Labs   2 Bookmarks   3 History   4 Notes   Tab next   Shift+Tab previous
+  /  Search the tab. Enter applies the filter. Esc clears it.
+  Up/Down or j/k  Move or scroll. Enter opens details. Esc goes back.
+  s  Open or resume the selected lab in this terminal.
+  c  Submit the active task. A pass closes it. A failure lets you retry.
+  b  Toggle bookmark.   n  Add note.   e  Edit note.   x  Delete note.
+  h  Toggle hint.       v  Reveal or hide the reference solution.
+  d  Close the active task with y.     r  Refresh.   q  Quit.
+
+  Inside the shell, check is for practice. Type exit to return to the TUI
+  without submitting or losing your work. Press s on the active lab to resume.
+  Finish or close the active task before starting another. Quitting the TUI
+  leaves the lab running until you close it or its two-hour limit expires.
+
+  Run in Linux or WSL 2. No desktop is required. Minimum size 48 x 14.
+  Browse offline. Start Docker to run labs. Catalog labs also use MongoDB.
+
+LOCAL PROFILES  |  SQLite, works offline
+  ./localops user current                Show the current profile and database path.
+  ./localops user list                   Show all profiles and the saved default.
+  ./localops user add sam                Add a learner without switching profiles.
+  ./localops user use sam                Change the default for future commands.
+  ./localops --user sam up backup        Run a command for a specific profile.
+  export LOCALOPS_USER=sam               Select a profile for this terminal.
+  unset LOCALOPS_USER                    Return to the saved default.
+
+  The first profile uses the Linux username from whoami. Profiles share an OS account.
+  Each profile has separate labs in Docker. Copy the name shown by up or status.
+  The --user flag comes before the command and overrides LOCALOPS_USER.
+
+HISTORY, BOOKMARKS AND NOTES  |  Accepts IDs and bundled catalog slugs
+  ./localops history                     See submission times, elapsed times and results.
+  ./localops history 3                   Filter by lab, also accepts noisy-telemetry.
+  ./localops bookmark add noisy-telemetry     Star lab 3 in the catalog.
+  ./localops bookmarks                   List your bookmarks.
+  ./localops bookmark remove 3           Remove the star.
+  ./localops note add 3 "Check logs"     Save a note for lab 3.
+  ./localops notes                       List all your notes with their IDs.
+  ./localops notes 3                     List notes for one lab.
+  ./localops note edit 1 "Check PID"     Update note 1 using its ID from notes.
+  ./localops note remove 1               Delete note 1.
+
+  Host check and exits from start or shell record each pass or fail.
+  Time includes idle time since setup finished. Reconnecting keeps the timer.
+  Inside Docker, check is practice only. Direct docker exec exits do not submit.
+
+MONGODB PRACTICE  |  30 original labs keyed to the first 30 catalog IDs
+  ./localops catalog                     List database labs and saved passes.
+  ./localops show 3                      Read the local question.
+  ./localops up 3                        Start the database exercise in Docker.
+  ./localops generate 3                  Same as up 3 for packaged catalog IDs.
+  ./localops up noisy-telemetry               Same exercise via its slug.
+  docker exec -it localops-3 sh          Open the lab. Use task, hint, check, exit.
+  ./localops check 3                     Grade with the MongoDB checker and save the result.
+  ./localops down 3                      Delete only this lab container.
+  ./localops start 3                     Alternative one-shot interactive session.
+  ./localops solution 3                  Print the local reference solution.
+
+  ./localops db status                   Check MongoDB and question count.
+  ./localops db start                    Start the database after a shutdown.
+  ./localops db stop                     Stop MongoDB and retain its data volume.
+  ./localops db init                     First install, add missing records only.
+  ./localops db sync                     Replace matching DB records from catalog/.
+  ./localops db test                     Validate every DB lab in disposable Docker.
+
+  IDs 1-7 and 10-32 are available. The database has no host port. Only the
+  lab containers expire after two hours. MongoDB stays up until stopped.
+
+QUICK START
+  ./localops list                        Show IDs, passes [x] and bookmarks *.
+  ./localops start resume-worker
+                                         Enter a fresh lab. Exit grades and removes it.
+  Inside the lab, type task, hint, check or exit.
+
+GENERATE ORIGINAL LABS OFFLINE
+  ./localops topics                      List supported skills.
+  ./localops generate "permissions and logs" --preview
+                                         Show the tasks without Docker or saving.
+  ./localops generate "permissions and logs" --id on-call --seed 7
+                                         Build, test and save a repeatable lab.
+  ./localops start on-call               Play the lab you just generated.
+  ./localops generate noisy-telemetry
+                                         Start database lab 3 (log writers).
+  ./localops generate report-totals
+                                         Generate a CSV exercise with a new ID.
+  ./localops generate --help             Show generator options.
+
+  Combine permissions, symlinks, ports, logs, CSV and processes in a prompt.
+  Only supported keywords affect the lab. Omit --seed for a random variant.
+  Existing IDs are never replaced. Generation uses local templates and the
+  cached Alpine image. The shortcuts select skills, not remote VM contents.
+
+HOST  |  MANAGE A LAB
+  ./localops show LAB                    Read objectives without launching Docker.
+  ./localops start LAB                   One attempt. Exit grades and removes it.
+  ./localops up LAB                      Start a lab or show reconnection instructions.
+  ./localops status                      List detached labs and Docker commands.
+  ./localops shell LAB                   Enter a detached lab. Exit grades and keeps it.
+  docker exec -it localops-LAB sh        Enter directly. Use the host check to save.
+  ./localops check LAB                   Submit a timed pass or fail.
+  ./localops solution LAB                Reveal the reference commands, without running them.
+  ./localops down LAB                    Delete the running lab and its temporary files.
+
+  Example: ./localops up night-shift
+           docker exec -it localops-night-shift sh
+           After exiting, run ./localops check night-shift
+           Then run ./localops down night-shift
+  Labs expire after two hours. To reset a detached lab, run down then up.
+
+INSIDE THE CONTAINER  |  Work in /tmp
+  task                                   Repeat the objectives.
+  hint                                   Show clues for the tasks.
+  check                                  Test your fix. Retry as often as needed.
+  exit                                   Leave the shell. See the host commands above.
+
+                                            Search by name.
+                                            Look up a scenario URL.
+  The viewer needs internet. Local labs and grades stay on this machine.
+
+HOST  |  SETUP AND TESTS
+  ./localops doctor                      Verify Docker access and the cached image.
+  ./localops prepare                     Download Alpine. Requires internet.
+  ./localops test                        Verify all labs in disposable containers.
+  bash test-install.sh                   Download Alpine if missing and test labs.
+  go test ./...                          Run application tests without Docker.
+  ./localops --help                      Show all subcommands.
+  ./localops commands                    Print this reference.
+  cat COMMANDS.txt                       Read this file directly.

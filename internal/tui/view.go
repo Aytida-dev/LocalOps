@@ -1,0 +1,311 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"unicode"
+
+	tea "charm.land/bubbletea/v2"
+	lg "charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+var (
+	mint     = lg.NewStyle().Foreground(lg.Color("#59E2BE")).Bold(true)
+	lilac    = lg.NewStyle().Foreground(lg.Color("#B6A4FF")).Bold(true)
+	muted    = lg.NewStyle().Foreground(lg.Color("#90A2BE"))
+	gold     = lg.NewStyle().Foreground(lg.Color("#FFCB74"))
+	red      = lg.NewStyle().Foreground(lg.Color("#FF8895"))
+	bright   = lg.NewStyle().Bold(true)
+	selected = lg.NewStyle().Bold(true).Foreground(lg.Color("#EEFAFF")).Background(lg.Color("#263D58"))
+	logo     = lg.NewStyle().Bold(true).Foreground(lg.Color("#102639")).Background(lg.Color("#59E2BE"))
+	frame    = lg.NewStyle().Border(lg.RoundedBorder()).BorderForeground(lg.Color("#475E78")).Padding(0, 1)
+)
+
+func clean(text string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\n' {
+			return r
+		}
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, ansi.Strip(text))
+}
+
+func spread(left, right string, width int) string {
+	free := width - lg.Width(right)
+	if free < 4 {
+		return ansi.Truncate(left, width, "…")
+	}
+	left = ansi.Truncate(left, free-1, "…")
+	return left + strings.Repeat(" ", free-lg.Width(left)) + right
+}
+
+func (m *model) details(r row, w int) []string {
+	w = max(w, 10)
+	var lines []string
+	block := func(title, body string) {
+		lines = append(lines, "", lilac.Render(title))
+		lines = append(lines, strings.Split(ansi.Wrap(clean(body), w, ""), "\n")...)
+	}
+	if m.solution {
+		solution := strings.Join(r.exercise.Solutions, "\n")
+		if solution == "" {
+			solution = "No reference solution available."
+		}
+		lines = append(lines, gold.Render("REFERENCE   /   inside /tmp"))
+		return append(lines, strings.Split(ansi.Hardwrap(clean(solution), w, true), "\n")...)
+	}
+	if m.hint {
+		block("HINT", r.exercise.Hint)
+		return lines
+	}
+	lines = append(lines, strings.Split(bright.Render(ansi.Wrap(clean(r.exercise.Title), w, "")), "\n")...)
+	meta := r.level + "  /  " + r.exercise.Topic
+	if m.running[r.key] != "" {
+		meta += "  /  RUNNING"
+	}
+	lines = append(lines, muted.Render(ansi.Truncate(clean(meta), w, "…")))
+	if r.note.ID != 0 {
+		block(fmt.Sprintf("NOTE #%d   %s", r.note.ID, r.note.Updated.Format("02 Jan 2006 15:04")), r.note.Body)
+	}
+	if m.tab == history {
+		status := "FAIL"
+		if r.attempt.Passed {
+			status = "PASS"
+		}
+		block(status+"   /   "+r.attempt.Elapsed.String(), fmt.Sprintf("%s  •  Session %d", r.attempt.Submitted.Format("02 Jan 2006 15:04:05 -0700"), r.attempt.Session))
+	}
+	block("OBJECTIVE", r.exercise.Task)
+	if r.reference != "" {
+		block("REFERENCE", r.reference)
+	}
+	if m.tab != history {
+		count := 0
+		latest := ""
+		for _, a := range m.attempts {
+			if a.Lab != r.key {
+				continue
+			}
+			if count == 0 {
+				status := "Fail"
+				if a.Passed {
+					status = "Pass"
+				}
+				latest = fmt.Sprintf("%s  •  %s  •  %s", status, a.Elapsed, a.Submitted.Format("02 Jan 15:04"))
+			}
+			count++
+		}
+		if count > 0 {
+			block(fmt.Sprintf("ATTEMPTS   %d", count), latest)
+		}
+	}
+	if m.tab != notes {
+		for _, n := range m.entries {
+			if n.Lab == r.key {
+				block(fmt.Sprintf("NOTE #%d", n.ID), n.Body)
+			}
+		}
+	}
+	return lines
+}
+
+func (m *model) listPane(w, h int) string {
+	inner := w - 4
+	pos := 0
+	if len(m.rows) > 0 {
+		pos = m.index + 1
+	}
+	title := fmt.Sprintf("%s  %d/%d", strings.ToUpper(tabs[m.tab]), pos, len(m.rows))
+	lines := []string{spread(mint.Render(title), muted.Render("★ saved   ✓ pass"), inner)}
+	if len(m.rows) == 0 {
+		msg := "No results. Press Esc to clear search."
+		if m.query == "" {
+			msg = []string{"No labs available.", "Press b on a lab to save it.", "Submit with c to see your results.", "Press n on a lab to add a note."}[m.tab]
+		}
+		lines = append(lines, "", muted.Render(msg))
+	} else {
+		start := min(max(0, m.index-h/2), max(0, len(m.rows)-h))
+		for i := start; i < min(start+h, len(m.rows)); i++ {
+			r := m.rows[i]
+			cursor := "  "
+			if i == m.index {
+				cursor = "› "
+			}
+			star, pass := " ", " "
+			if strings.Contains(m.marks[r.key], "*") {
+				star = "★"
+			}
+			if strings.Contains(m.marks[r.key], "x") {
+				pass = "✓"
+			}
+			code := "   "
+			if r.key != r.slug {
+				code = fmt.Sprintf("%2s ", r.key)
+			}
+			label := code + r.slug
+			right := r.level
+			if m.running[r.key] != "" {
+				right = "● Live"
+			}
+			switch m.tab {
+			case history:
+				if inner >= 47 {
+					label = r.attempt.Submitted.Format("02 Jan 15:04") + "  " + r.slug
+				} else {
+					label = r.slug
+				}
+				right = "FAIL " + r.attempt.Elapsed.String()
+				if r.attempt.Passed {
+					right = "PASS " + r.attempt.Elapsed.String()
+				}
+			case notes:
+				label = r.slug + " · " + strings.Join(strings.Fields(clean(r.note.Body)), " ")
+				right = fmt.Sprintf("#%d", r.note.ID)
+			}
+			if i == m.index {
+				lines = append(lines, selected.Render(spread(cursor+star+pass+" "+label, right, inner)))
+			} else {
+				style := muted
+				switch {
+				case right == "Easy", strings.HasPrefix(right, "PASS"), right == "● Live":
+					style = mint
+				case right == "Medium":
+					style = gold
+				case right == "Hard", strings.HasPrefix(right, "FAIL"):
+					style = red
+				}
+				lines = append(lines, spread(cursor+gold.Render(star)+mint.Render(pass)+" "+label, style.Render(right), inner))
+			}
+		}
+	}
+	return frame.Width(w).Height(h + 3).Render(strings.Join(lines, "\n"))
+}
+
+func (m *model) View() tea.View {
+	w, h := m.width, m.height
+	if w < 48 || h < 14 {
+		v := tea.NewView(ansi.Wrap("LocalOps needs 48 columns and 14 rows. Resize or press q.", max(1, w), ""))
+		v.AltScreen = true
+		return v
+	}
+	top := spread(logo.Render(" >_ LocalOps ")+"  "+muted.Render("Linux labs"), mint.Render(m.store.Name)+"  "+muted.Render(fmt.Sprintf("%d running", len(m.running))), w)
+	active := m.active()
+	if active.key != "" {
+		title := mint.Render("● Task started  ") + bright.Render(active.slug)
+		if w >= 72 {
+			title = logo.Render(" >_ LocalOps ") + "  " + title
+		}
+		top = spread(title, muted.Render(m.store.Name), w)
+	}
+	var nav []string
+	for i, tab := range tabs {
+		name := fmt.Sprintf("%d %s", i+1, tab)
+		if i == m.tab {
+			nav = append(nav, mint.Underline(true).Render(name))
+		} else {
+			nav = append(nav, muted.Render(name))
+		}
+	}
+	search := muted.Render("/ Search by name, ID, topic or difficulty")
+	if m.query != "" {
+		search = lilac.Render("/ ") + clean(m.query) + "   " + muted.Render("esc clear")
+	}
+	if m.mode != "" {
+		search = m.input.View()
+	}
+	n := h - 9
+	left := w
+	if m.detail {
+		left = 0
+	} else if w >= 78 && len(m.rows) > 0 {
+		left = min(56, w*46/100)
+	}
+	var body string
+	if left > 0 {
+		body = m.listPane(left, n)
+	}
+	if left < w && len(m.rows) > 0 {
+		r := m.rows[m.index]
+		rw := w - left
+		lines := m.details(r, rw-4)
+		offset := min(m.scroll, max(0, len(lines)-n))
+		tail := ""
+		if len(lines) > n {
+			tail = "enter more"
+			if m.detail {
+				tail = fmt.Sprintf("%d/%d", min(offset+n, len(lines)), len(lines))
+			}
+		}
+		title := spread(mint.Render(r.slug), muted.Render(tail), rw-4)
+		text := []string{title}
+		for _, line := range lines[offset:min(offset+n, len(lines))] {
+			text = append(text, ansi.Truncate(line, rw-4, "…"))
+		}
+		detail := frame.Width(rw).Height(n + 3).Render(strings.Join(text, "\n"))
+		if left == 0 {
+			body = detail
+		} else {
+			body = lg.JoinHorizontal(lg.Top, body, detail)
+		}
+	}
+	info := muted.Render("↑↓ move   enter details   / search   tab switch")
+	if m.detail {
+		info = muted.Render("↑↓ scroll   esc back   enter start")
+	}
+	keys := "s start   c check   d stop   b bookmark   n note"
+	more := "h hint   v solution   r refresh   q quit"
+	if m.tab == notes {
+		more = "e edit   x delete   h hint   v solution   q quit"
+	}
+	if active.key != "" {
+		keys = "c submit task   d close task   b mark   n note"
+		if len(m.rows) > 0 && m.rows[m.index].key == active.key {
+			keys = "s resume  c submit  d close  b mark  n note"
+		}
+		if m.detail {
+			info = muted.Render("↑↓ scroll   esc back")
+		}
+	}
+	if m.notice != "" {
+		style := gold
+		if strings.HasPrefix(m.notice, "PASS") {
+			style = mint
+		} else if strings.HasPrefix(m.notice, "FAIL") {
+			style = red
+		}
+		info = style.Render(strings.Join(strings.Fields(clean(m.notice)), " "))
+	}
+	if m.busy != "" {
+		info = mint.Render("Working • " + m.busy + "…")
+	}
+	if m.mode != "" {
+		if m.mode != "search" && m.notice == "" {
+			info = muted.Render("Note for " + m.rows[m.index].slug)
+		}
+		keys = "enter save   esc cancel"
+		more = ""
+		if m.mode == "search" {
+			info = muted.Render("Search by name, ID, topic or difficulty")
+			keys = "enter apply   esc clear"
+		}
+	}
+	if m.confirm != "" {
+		prompt := "Start the existing MongoDB container?"
+		switch m.confirm {
+		case "delete":
+			prompt = "Delete this note?"
+		case "stop":
+			prompt = "Close " + m.pending.slug + " and discard its files?"
+		}
+		info = gold.Bold(true).Render(prompt)
+		keys = "y confirm   esc cancel"
+		more = ""
+	}
+	lines := []string{top, strings.Join(nav, "  "), ansi.Truncate(search, w, "…"), body, ansi.Truncate(info, w, "…"), bright.Render(ansi.Truncate(keys, w, "…")), muted.Render(ansi.Truncate(more, w, "…"))}
+	v := tea.NewView(strings.Join(lines, "\n"))
+	v.AltScreen = true
+	return v
+}

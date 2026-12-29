@@ -1,0 +1,8 @@
+{
+  "title": "The silent gateway",
+  "topic": "Configuration",
+  "task": "The gateway returns 502. Compare conf/gateway.conf with the listener and recent logs. Correct the upstream in place. Keep the timeout, route and backend unchanged. Use one key=value per line.",
+  "hint": "The port after the colon must match listen in conf/backend.conf. Check the logs for the failed destination.",
+  "setup": "mkdir conf logs\nprintf 'route=/orders\\nupstream=127.0.0.1:8080\\ntimeout=15\\n' > conf/gateway.conf\necho 'listen=8088' > conf/backend.conf\nprintf '09:01 orders listening on 127.0.0.1:8088\\n09:02 gateway connect 127.0.0.1:8080 refused\\n09:02 GET /orders 502\\n' > logs/events",
+  "check": "test \"$(cat conf/backend.conf)\" = listen=8088 && test \"$(sort conf/gateway.conf)\" = \"$(printf 'route=/orders\\ntimeout=15\\nupstream=127.0.0.1:8088')\""
+}

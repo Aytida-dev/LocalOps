@@ -1,0 +1,8 @@
+{
+  "title": "The stalled backup",
+  "topic": "Permissions",
+  "task": "The scheduler cannot run ./bin/backup. Restore owner-only read, write and execute permissions on the script, then run it to produce archive/report.txt. Leave the input intact.",
+  "hint": "Look at ls -l bin/backup. chmod accepts an octal mode. The owner needs 4 + 2 + 1.",
+  "setup": "mkdir bin archive\necho 'orders=173' > report.txt\nprintf '%s\\n' '#!/bin/sh' 'cp report.txt archive/report.txt' > bin/backup\nchmod 600 bin/backup",
+  "check": "test \"$(stat -c %a bin/backup)\" = 700 && test \"$(cat report.txt)\" = orders=173 && test \"$(cat archive/report.txt)\" = orders=173"
+}

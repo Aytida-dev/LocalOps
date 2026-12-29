@@ -1,0 +1,8 @@
+{
+  "title": "Double dispatch",
+  "topic": "Process management",
+  "task": "Orders are being dispatched twice. Stop the replay worker and leave the original primary worker running. Its counter in run/primary.count must keep advancing. Do not remove the counters.",
+  "hint": "Inspect ps -ef and compare the arguments for dispatch.sh. Check the counters twice, a few seconds apart.",
+  "setup": "mkdir run\ncat > dispatch.sh <<'WORKER'\nset -eu\nn=0\nwhile :; do\n    n=$((n + 1))\n    echo \"$n\" > \"run/$1.next\"\n    mv \"run/$1.next\" \"run/$1.count\"\n    sleep 1\ndone\nWORKER\nfor role in primary replay; do\n    sh dispatch.sh \"$role\" </dev/null >/dev/null 2>&1 &\n    echo \"$!\" > \"run/$role.pid\"\ndone\nsleep 1\ntest -s run/primary.count && test -s run/replay.count",
+  "check": "fail() { echo \"$1\"; exit 1; }\nprimary=$(cat run/primary.pid) || fail 'Primary PID record missing.'\nreplay=$(cat run/replay.pid) || fail 'Replay PID record missing.'\ntest -n \"$replay\" && test ! -d \"/proc/$replay\" || fail 'Replay worker still present.'\ntest -s run/replay.count || fail 'Replay counter missing.'\ntest -n \"$primary\" && test -d \"/proc/$primary\" || fail 'Primary worker is missing. Start a fresh lab.'\nreplay_before=$(cat run/replay.count)\nbefore=$(cat run/primary.count) || fail 'Primary counter missing.'\nsleep 2\ntest \"$replay_before\" = \"$(cat run/replay.count)\" || fail 'Replay counter is still changing.'\nafter=$(cat run/primary.count) || fail 'Primary counter missing.'\ntest \"$after\" -gt \"$before\" && test -d \"/proc/$primary\" || fail 'Primary worker is not making progress.'"
+}

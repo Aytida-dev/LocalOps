@@ -1,0 +1,43 @@
+package lab
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestLoadAndPrepare(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "backup.json")
+	if err := os.WriteFile(path, []byte(`{"task":"Don't run $(echo surprise)","hint":"test","check":"false"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	labs, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exercise := labs["backup"]
+	if len(exercise.Solutions) != 1 {
+		t.Fatal("missing default solution")
+	}
+	cmd := exec.Command("sh", "-eu")
+	cmd.Dir = dir
+	cmd.Stdin = strings.NewReader(exercise.SetupScript())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%s: %v", out, err)
+	}
+	out, err := exec.Command("sh", filepath.Join(dir, ".tools/task")).Output()
+	if err != nil || string(out) != exercise.Task+"\n" {
+		t.Fatalf("task text changed: %q, %v", out, err)
+	}
+}
+
+func TestNormalizeName(t *testing.T) {
+	for _, name := range []string{"Noisy Telemetry", "Noisy_Telemetry", "Noisy-Telemetry"} {
+		if got := NormalizeName(name); got != "noisy-telemetry" {
+			t.Errorf("%q normalized to %q", name, got)
+		}
+	}
+}

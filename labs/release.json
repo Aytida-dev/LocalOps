@@ -1,0 +1,8 @@
+{
+  "title": "Yesterday's release",
+  "topic": "Symbolic links",
+  "task": "The site still serves the previous build. Make current a symbolic link to the release named in desired, so current/index.html serves the approved page. Keep both releases intact.",
+  "hint": "Compare ls -l current with cat desired. Replace the link itself, without following it into the directory.",
+  "setup": "mkdir -p builds/r41 builds/r42\necho 'Spring' > builds/r41/index.html\necho 'Summer' > builds/r42/index.html\necho r42 > desired\nln -s builds/r41 current",
+  "check": "test -L current && test \"$(readlink -f current)\" = \"$PWD/builds/r42\" && test \"$(cat current/index.html)\" = Summer && test \"$(cat builds/r41/index.html)\" = Spring"
+}
