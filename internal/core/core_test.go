@@ -49,6 +49,7 @@ func TestOffline(t *testing.T) {
 	if err := catalog.Save(app.copyFile(), []catalog.Document{doc}, at); err != nil {
 		t.Fatal(err)
 	}
+	app.Profile.Close()
 	if err := app.OpenProfile(ctx, ""); err != nil {
 		t.Fatal(err)
 	}

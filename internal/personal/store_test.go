@@ -4,6 +4,8 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -27,10 +29,10 @@ func TestMigrationAndProfiles(t *testing.T) {
 	}
 	defer s.Close()
 	account, err := user.Current()
-	if err != nil || s.Name != account.Username || s.ID != 1 {
+	if err != nil || s.Name != account.Username[strings.LastIndex(account.Username, `\`)+1:] || s.ID != 1 {
 		t.Fatal("default", s.Name, err)
 	}
-	if info, err := os.Stat(s.Path); err != nil || info.Mode().Perm() != 0600 {
+	if info, err := os.Stat(s.Path); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 		t.Fatal(info, err)
 	}
 	if marks, err := s.Marks(ctx); err != nil || len(marks) != 2 || marks["3"].String() != "[x]" {

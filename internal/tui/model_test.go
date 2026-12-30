@@ -57,6 +57,7 @@ func saveCatalog(t *testing.T, app *core.App, title string) {
 	if err := catalog.Save(filepath.Join(filepath.Dir(app.Profile.Path), "questions.json"), docs, saved); err != nil {
 		t.Fatal(err)
 	}
+	app.Profile.Close()
 	if err := app.OpenProfile(t.Context(), ""); err != nil {
 		t.Fatal(err)
 	}
