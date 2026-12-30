@@ -67,7 +67,7 @@ func saveCatalog(t *testing.T, app *core.App, title string) {
 func TestOfflineNavigation(t *testing.T) {
 	m := testModel(t)
 	m.Update(m.action("initial", core.Question{})())
-	if len(m.rows) != len(m.order) || len(m.rows) < 12 || !strings.Contains(m.notice, "Docker unavailable") {
+	if len(m.rows) != len(m.order) || len(m.rows) < 12 || !strings.Contains(m.notice, "Docker isn’t installed") {
 		t.Fatal(m.notice, len(m.rows))
 	}
 	m.key("/")
@@ -337,6 +337,23 @@ func TestFirstRunSetup(t *testing.T) {
 	m.pending = q
 	if _, cmd := m.Update(setupExit{}); cmd == nil || m.busy != "start" {
 		t.Fatal("lab did not start after setup")
+	}
+}
+
+func TestDockerProblems(t *testing.T) {
+	m := testModel(t)
+	q := m.questions["backup"]
+	missing := core.DockerProblem{Text: "Docker isn’t installed, so labs can’t start", Link: "https://docs.docker.com/get-docker/"}
+	for _, action := range []string{"initial", "start"} {
+		m.notice = ""
+		m.Update(result{action: action, q: q, err: missing})
+		if text := ansi.Strip(m.View().Content); m.busy != "" || !strings.Contains(text, "isn’t installed, so labs can’t start • docs.docker.com/get-docker") {
+			t.Error(action, m.notice)
+		}
+	}
+	m.Update(result{action: "initial", err: core.DockerProblem{Text: "Docker isn’t running, so labs can’t start. Open Docker to fix this"}})
+	if m.notice != "Docker isn’t running, so labs can’t start. Open Docker to fix this" {
+		t.Error(m.notice)
 	}
 }
 

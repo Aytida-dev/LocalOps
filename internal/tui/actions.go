@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -223,7 +224,10 @@ func (m *model) action(action string, q core.Question) tea.Cmd {
 
 func explain(action string, err error) string {
 	var other core.ActiveError
+	var problem core.DockerProblem
 	switch {
+	case errors.As(err, &problem) && problem.Link != "":
+		return problem.Text + " • " + strings.Trim(strings.TrimPrefix(problem.Link, "https://"), "/")
 	case errors.As(err, &other):
 		return "Finish or close the active task first."
 	case errors.Is(err, core.ErrNotRunning):
@@ -257,11 +261,7 @@ func (m *model) finish(r result) {
 		return
 	}
 	if r.err != nil {
-		if r.action == "refresh" {
-			m.notice = "Docker unavailable • You can browse but not start labs"
-		} else {
-			m.notice = explain(r.action, r.err)
-		}
+		m.notice = explain(r.action, r.err)
 		return
 	}
 	if r.action == "refresh" {

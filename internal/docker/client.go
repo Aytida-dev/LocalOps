@@ -4,12 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -40,8 +40,12 @@ func Locate() {
 		return
 	}
 	home, _ := os.UserHomeDir()
-	for _, dir := range []string{"/usr/local/bin", "/opt/homebrew/bin", filepath.Join(home, ".docker", "bin"), "/Applications/Docker.app/Contents/Resources/bin"} {
-		if _, err := os.Stat(filepath.Join(dir, "docker")); err == nil {
+	name, dirs := "docker", []string{"/usr/local/bin", "/opt/homebrew/bin", filepath.Join(home, ".docker", "bin"), "/Applications/Docker.app/Contents/Resources/bin"}
+	if runtime.GOOS == "windows" {
+		name, dirs = "docker.exe", []string{filepath.Join(os.Getenv("ProgramFiles"), "Docker", "Docker", "resources", "bin")}
+	}
+	for _, dir := range dirs {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
 			os.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+dir)
 			return
 		}
@@ -83,18 +87,18 @@ func Endpoint(ctx context.Context) (string, error) {
 		endpoint = strings.TrimSpace(s)
 	}
 	if !strings.HasPrefix(endpoint, "unix://") && !strings.HasPrefix(endpoint, "npipe://") {
-		return "", errors.New("Docker is set to a remote machine. Labs need Docker on this computer")
+		return "", Problem{Text: "Docker is set to a remote machine. Labs need Docker on this computer"}
 	}
 	return endpoint, nil
 }
 
 func CheckEngine(ctx context.Context) error {
 	if _, err := Endpoint(ctx); err != nil {
-		return err
+		return Diagnose(err)
 	}
 	system, err := Exec(ctx, 15, "", "version", "--format", "{{.Server.Os}}")
 	if err == nil && strings.TrimSpace(system) != "linux" {
-		return errors.New("Docker is set to Windows containers. Switch Docker Desktop to Linux containers")
+		return Problem{Text: "Docker is set to Windows containers. Switch Docker Desktop to Linux containers"}
 	}
-	return err
+	return Diagnose(err)
 }

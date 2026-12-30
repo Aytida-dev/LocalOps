@@ -15,6 +15,8 @@ var (
 	ErrSessionChanged = errors.New("lab session changed")
 )
 
+type DockerProblem = docker.Problem
+
 type ActiveError struct{ Key string }
 
 func (e ActiveError) Error() string {
@@ -61,7 +63,7 @@ func (a *App) Running(ctx context.Context) (map[string]string, error) {
 func (a *App) sessions(ctx context.Context) (ready, unfinished map[string]string, err error) {
 	unfinished, err = a.owner().Sessions(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, docker.Diagnose(err)
 	}
 	open, err := a.Profile.OpenLabs(ctx)
 	if err != nil {

@@ -60,6 +60,8 @@ const doing = (kind, key) => {
   const job = jobs.get(data.profile);
   return Boolean(job && job.kind === kind && (!key || job.key === key));
 };
+const fetching = () => (doing("install") ? jobs.get(data.profile) : null);
+const waited = () => `<time data-wait>${lasted(Date.now() - fetching().began)}</time>`;
 const level = () => {
   if (numbered().length) return "ready";
   return net.link === "trying" ? "loading" : "failed";
@@ -69,14 +71,6 @@ const ready = () => level() === "ready";
 function sentence(error) {
   const text = String(error?.message ?? error).trim();
   return text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? "" : ".");
-}
-
-function dockerProblem(error) {
-  const text = String(error?.message ?? error);
-  if (/permission denied/i.test(text)) return "Your user isn’t allowed to use Docker. Add it to the docker group, then log in again.";
-  if (/executable file not found/i.test(text)) return "Docker isn’t installed, so labs can’t start.";
-  if (/windows containers/i.test(text)) return sentence(text);
-  return "Docker isn’t running, so labs can’t start. Open Docker and this will clear by itself.";
 }
 
 function lasted(ms) {
@@ -111,7 +105,8 @@ function load() {
     const [view, now] = await Promise.allSettled([go.View(), go.Active()]);
     if (view.status === "fulfilled") data = view.value;
     else toast(sentence(view.reason));
-    docker = now.status === "fulfilled" ? "" : dockerProblem(now.reason);
+    const problem = now.status === "fulfilled" ? now.value.problem : now.reason;
+    docker = problem ? sentence(problem) : "";
     const before = active;
     active = now.status === "fulfilled" ? now.value : { key: "", id: "", title: "", started: 0 };
     if (before.id && before.id !== active.id) {
@@ -176,11 +171,12 @@ function next(w) {
   const running = doing("start") ? lab(jobs.get(data.profile).key) : active.key && lab(active.key);
   if (doing("start")) return w("next live", `<div class="line"><h2>${esc(running.title)}</h2><span class="clock">Starting</span></div><pre>${booting()}</pre>`, `lab:${running.key}`);
   if (running) return w("next live", `<div class="line"><h2>${esc(running.title)}</h2><span class="clock"><i></i><time data-time>${time()}</time></span></div><pre><span data-tail>${esc(terminal.tail() || running.task)}</span></pre>`, `lab:${running.key}`);
+  if (fetching()) return w("next live", `<div class="line"><h2>Downloading</h2><span class="clock">${form(1, "spin")}${waited()}</span></div><p>Getting the image for “${esc(lab(fetching().key).title)}”. The lab starts when it’s ready, and you can keep browsing.</p><pre><span data-log>${esc(fetching().line)}</span></pre>`, `lab:${fetching().key}`);
   if (level() === "failed") return w("next", `<h3>Up next</h3><div><h2>Questions didn’t load</h2><p class="why">${esc(net.problem || "They download once, then work offline too. Check your internet connection.")} Local labs still work.</p></div><div>${button("retry", "Try again", "main")}</div>`, "", "");
   if (!ready()) return w("next", `<div class="line"><h3>Up next</h3><span class="chips"><span>${bone(1, "38px")}</span><span>${bone(2, "92px")}</span></span></div><div><h2>${bone(0, "74%")}</h2><p>${bone(1, "94%")}<br>${bone(2, "61%")}</p></div><div><span class="bone full" style="--i:3"></span></div>`, "", 'aria-busy="true"');
   const l = upNext();
   if (!l) return w("next", `<h3>Up next</h3><div><h2>All ${numbered().length} passed</h2><p>A random lab gives you a new case with its own names and data.</p></div><div>${button("random", `${icon("dice")}Random lab`, "main")}</div>`, "", "");
-  return w("next", `<div class="line"><h3>Up next</h3>${chips(l)}</div><div><h2>${esc(l.title)}</h2><p>${esc(docker || l.task)}</p></div><div>${button("begin", `${icon("play")}Start lab`, "main", `data-arg="${esc(l.key)}"${docker ? " disabled" : ""}`)}</div>`, `lab:${l.key}`);
+  return w("next", `<div class="line"><h3>Up next</h3>${chips(l)}</div><div><h2>${esc(l.title)}</h2><p>${esc(docker || l.task)}</p></div><div>${active.link ? getDocker() : button("begin", `${icon("play")}Start lab`, "main", `data-arg="${esc(l.key)}"${docker ? " disabled" : ""}`)}</div>`, `lab:${l.key}`);
 }
 
 function widget(key) {
@@ -222,6 +218,15 @@ function link() {
 }
 
 const linked = () => `${icon(link()[0])}<span class="word" role="status">${link()[1]}</span>`;
+const getDocker = () => button("docker", `${icon("down")}Get Docker`, "main");
+
+function pill() {
+  if (!fetching()) return "";
+  const { key } = fetching();
+  const title = esc(lab(key).title);
+  return `<button class="small load" data-w="load" data-open="lab:${esc(key)}" aria-label="Downloading the image for “${title}”. Open the lab" data-tip="For “${title}”">${form(1, "spin")}<span>Downloading</span>${waited()}</button>`;
+}
+
 const shades = () => (shade === "dark" ? "Light theme" : "Dark theme");
 
 function meter(list) {
@@ -238,7 +243,7 @@ function drawHome() {
   const scroll = $(".scroll", home);
   const top = scroll.scrollTop;
   const order = ["next", "flower", "activity", ...data.groups.map((name) => `cat:${name}`), "local"];
-  scroll.innerHTML = `<div class="top"><button class="find" data-w="search" data-open="search">${icon("search")}<span>Search labs and notes</span></button><button class="small dice" data-w="random" data-act="random" aria-label="Random lab" data-tip="Random lab">${icon("dice")}</button><button class="small net" data-act="net" data-link="${net.link}" aria-label="${esc(link().slice(1).join(". "))}" data-tip="${esc(link()[2])}">${linked()}</button><button class="small theme" data-act="theme" aria-label="${shades()}" data-tip="${shades()}">${icon(shade === "dark" ? "sun" : "moon")}</button><button class="small me" data-w="me" data-open="people" aria-label="Profile: ${esc(data.profile)}" data-tip="${esc(data.profile)}">${badge(rank(data.profile) + 1, esc(data.profile.charAt(0).toUpperCase()))}<span class="word">${esc(data.profile)}</span></button></div><div class="greet"><h1 class="hello">Hii, ${esc(data.profile)}</h1>${news()}</div><div class="grid">${order.map(widget).join("")}</div>`;
+  scroll.innerHTML = `<div class="top"><button class="find" data-w="search" data-open="search">${icon("search")}<span>Search labs and notes</span></button>${pill()}<button class="small dice" data-w="random" data-act="random" aria-label="Random lab" data-tip="Random lab">${icon("dice")}</button><button class="small net" data-act="net" data-link="${net.link}" aria-label="${esc(link().slice(1).join(". "))}" data-tip="${esc(link()[2])}">${linked()}</button><button class="small theme" data-act="theme" aria-label="${shades()}" data-tip="${shades()}">${icon(shade === "dark" ? "sun" : "moon")}</button><button class="small me" data-w="me" data-open="people" aria-label="Profile: ${esc(data.profile)}" data-tip="${esc(data.profile)}">${badge(rank(data.profile) + 1, esc(data.profile.charAt(0).toUpperCase()))}<span class="word">${esc(data.profile)}</span></button></div><div class="greet"><h1 class="hello">Hii, ${esc(data.profile)}</h1>${news()}</div><div class="grid">${order.map(widget).join("")}</div>`;
   scroll.scrollTop = top;
   sheets.forEach(pose);
 }
@@ -359,9 +364,10 @@ function acts(l) {
   if (l.missing || working(l.key) || ui.won?.key === l.key) return "";
   if (ui.image?.key === l.key) {
     const busy = doing("install");
-    return `<p class="fine acts">This lab runs in a Docker image that isn’t on this computer yet. Getting it needs internet and can take a few minutes. It happens once.</p><div class="acts">${busy ? `<span class="wait" role="status">${form(1, "spin")}Getting the image</span>${button("cancel", "Cancel", "", jobs.get(data.profile).stopped ? "disabled" : "")}<p class="log" data-log></p>` : button("install", "Get the image", "main", `data-arg="${esc(l.key)}"`)}</div>`;
+    return `<p class="fine acts">This lab runs in a Docker image that isn’t on this computer yet. Getting it needs internet and can take a few minutes. It happens once.</p><div class="acts">${busy ? `<span class="wait" role="status">${form(1, "spin")}Downloading the image ${waited()}</span>${button("cancel", "Cancel", "", jobs.get(data.profile).stopped ? "disabled" : "")}<p class="log" data-log>${esc(fetching().line)}</p>` : button("install", "Get the image", "main", `data-arg="${esc(l.key)}"`)}</div>`;
   }
-  const blocked = docker ? esc(docker) : active.key ? `“${esc(lab(active.key).title)}” is still running` : jobs.has(data.profile) ? "Another lab is starting" : "";
+  if (active.link) return `<div class="acts">${getDocker()}<span>${esc(docker)}</span></div>`;
+  const blocked = docker ? esc(docker) : fetching() ? `The image for “${esc(lab(fetching().key).title)}” is downloading` : active.key ? `“${esc(lab(active.key).title)}” is still running` : jobs.has(data.profile) ? "Another lab is starting" : "";
   return `<div class="acts">${button("start", icon("play") + (l.passed ? "Start again" : "Start lab"), "main", `data-arg="${esc(l.key)}"${blocked ? " disabled" : ""}`)}${blocked && `<span>${blocked}</span>`}</div>`;
 }
 
@@ -411,7 +417,7 @@ function fill(s) {
   const under = sheets.find((x) => x.node === s.root);
   const parent = under ? under.route : "home";
   const where = { home: "Home", search: "Search", local: "Local labs", activity: TABS[ui.tab] }[parent] || (parent.startsWith("cat:") ? parent.slice(4) : "Lab");
-  const bar = (title, more = "") => `<header class="bar"><button class="round" data-act="back" aria-label="Back to ${esc(where)}" title="Back to ${esc(where)}">${icon("back")}</button>${title}${more}</header>`;
+  const bar = (title, more = "") => `<header class="bar"><button class="round" data-act="back" aria-label="Back to ${esc(where)}" title="Back to ${esc(where)}">${icon("back")}</button>${title}${more}${s.route === `lab:${fetching()?.key}` ? "" : pill()}</header>`;
   const work = kind === "lab" && working(arg);
   const shape = `${s.route} ${work}`;
   let head = "";
@@ -786,7 +792,7 @@ async function become(change) {
 async function run(kind, key, work) {
   const who = data.profile;
   if (jobs.has(who)) return null;
-  const job = { kind, key, stopped: false };
+  const job = { kind, key, stopped: false, began: Date.now(), line: "" };
   jobs.set(who, job);
   const doing = work(who, job).then((result) => ({ result }), (error) => ({ error }));
   draw();
@@ -814,7 +820,11 @@ async function start(key) {
 async function install(key) {
   const end = await run("install", key, (who) => go.Install(who));
   if (!end) return;
-  if (!end.error) return start(key);
+  if (!end.error) {
+    await start(key);
+    if (active.key === key && topSheet()?.route !== `lab:${key}`) toast(`“${lab(key).title}” is ready.`);
+    return;
+  }
   if (!end.job.stopped) toast(`The image could not be downloaded. ${sentence(end.error)}`);
   draw();
 }
@@ -998,6 +1008,7 @@ const act = {
   },
   forget: (id) => change(() => go.RemoveNote(+id)),
   retry: () => connect(true),
+  docker: () => window.runtime.BrowserOpenURL(active.link),
   theme: (_, node) => paint(node),
   update: async () => {
     if (offer.auto) {
@@ -1158,6 +1169,7 @@ addEventListener("resize", () => {
 
 setInterval(() => {
   if (active.key) $$("[data-time]").forEach((n) => { n.textContent = time(); });
+  if (fetching()) $$("[data-wait]").forEach((n) => { n.textContent = lasted(Date.now() - fetching().began); });
 }, 1000);
 
 let waiting = false;
@@ -1176,8 +1188,10 @@ terminal.onChange(() => {
 window.runtime.EventsOn("update", (n) => tell(n < 100 ? `Downloading ${n}%` : "Installing"));
 
 window.runtime.EventsOn("install", (line) => {
-  const log = $("[data-log]");
-  if (log) log.textContent = line;
+  const job = [...jobs.values()].find((j) => j.kind === "install");
+  if (!job) return;
+  job.line = line.replace(/^#\d+ (\d+\.\d+ )?/, "");
+  if (job === fetching()) $$("[data-log]").forEach((n) => { n.textContent = job.line; });
 });
 
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", async (e) => {

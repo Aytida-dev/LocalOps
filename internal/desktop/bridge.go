@@ -93,6 +93,8 @@ type Active struct {
 	ID      string `json:"id"`
 	Title   string `json:"title"`
 	Started int64  `json:"started"`
+	Problem string `json:"problem"`
+	Link    string `json:"link"`
 }
 
 type Started struct {
@@ -332,13 +334,17 @@ func (b *Bridge) Add(name string) error {
 func (b *Bridge) Active() (Active, error) {
 	app := b.current()
 	running, err := app.Running(b.ctx)
+	var problem core.DockerProblem
+	if errors.As(err, &problem) {
+		return Active{Problem: problem.Text, Link: problem.Link}, nil
+	}
 	if err != nil {
 		return Active{}, err
 	}
 	for key, id := range running {
 		q, _ := find(app, key)
 		began, err := app.Began(b.ctx, id)
-		return Active{key, id, q.Exercise.Title, began.UnixMilli()}, err
+		return Active{Key: key, ID: id, Title: q.Exercise.Title, Started: began.UnixMilli()}, err
 	}
 	return Active{}, nil
 }
