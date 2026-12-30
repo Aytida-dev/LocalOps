@@ -242,7 +242,7 @@ An installed copy keeps its labs and history in `~/.local/state/localops` and ge
 
 The Windows and Mac files are not signed, so the first launch shows a warning. On Windows choose **More info**, then **Run anyway**. On Mac open **System Settings**, **Privacy & Security**, then **Open Anyway**.
 
-Every push to `main` and every pull request runs the tests on Linux. To build all the packages without releasing them, open **Actions**, **Build**, **Run workflow**. To release, push a tag:
+Every push to `main` and every pull request runs the tests on Linux. To build all the packages without releasing them, open **Actions**, **Build**, **Run workflow**. While the repository is private, pick one system there if you can, because Mac minutes use up the free allowance 10 times faster. To release, push a tag:
 
 ```sh
 git tag v0.1.0
