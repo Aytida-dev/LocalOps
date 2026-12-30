@@ -22,7 +22,7 @@ import (
 func testApp(t *testing.T) *App {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	t.Setenv("MONGODB_URI", "")
+	catalog.Server = ""
 	root := t.TempDir()
 	if err := os.CopyFS(filepath.Join(root, "labs"), os.DirFS("../../labs")); err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestOffline(t *testing.T) {
 	if q, err := app.latest(ctx, app.Questions()[0]); err != nil || q.Exercise.Task != "Fix it" {
 		t.Fatal("saved question not usable offline", err)
 	}
-	if err := app.Connect(ctx); err == nil || !strings.Contains(err.Error(), "MONGODB_URI") {
+	if err := app.Connect(ctx); err == nil || !strings.Contains(err.Error(), "https://") {
 		t.Fatal(err)
 	}
 	kept()
@@ -73,7 +73,7 @@ func TestOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer silent.Close()
-	t.Setenv("MONGODB_URI", "mongodb://"+silent.Addr().String())
+	catalog.Server = "http://" + silent.Addr().String()
 	done := make(chan error, 1)
 	go func() { done <- app.Connect(ctx) }()
 	conn, err := silent.Accept()

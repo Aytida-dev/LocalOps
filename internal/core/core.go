@@ -5,7 +5,6 @@ import (
 	"errors"
 	"maps"
 	"math/rand/v2"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -24,7 +23,8 @@ type App struct {
 	Root    string
 	Labs    map[string]lab.Exercise
 	Profile *personal.Store
-	library library
+	library *library
+	stamp   string
 }
 
 type Question struct {
@@ -37,29 +37,19 @@ type Category struct {
 	Total, Passed int
 }
 
-func Root() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return "."
-	}
-	dir := filepath.Dir(exe)
-	for range 4 {
-		if info, err := os.Stat(filepath.Join(dir, "labs")); err == nil && info.IsDir() {
-			return dir
-		}
-		dir = filepath.Dir(dir)
-	}
-	return "."
-}
-
 func New(root string) (*App, error) {
 	docker.Locate()
-	catalog.EnvFile = filepath.Join(root, ".env")
+	if root == "" {
+		var err error
+		if root, err = unpack(); err != nil {
+			return nil, err
+		}
+	}
 	labs, err := lab.Load(filepath.Join(root, "labs"))
 	if err != nil {
 		return nil, err
 	}
-	return &App{Root: root, Labs: labs}, nil
+	return &App{Root: root, Labs: labs, library: &library{}}, nil
 }
 
 func (a *App) OpenProfile(ctx context.Context, name string) error {
@@ -68,11 +58,24 @@ func (a *App) OpenProfile(ctx context.Context, name string) error {
 		return err
 	}
 	a.Profile = profile
+	if a.library == nil {
+		a.library = &library{}
+	}
 	docs, saved, err := catalog.Read(a.copyFile())
 	if err == nil {
 		a.library.docs, a.library.saved = docs, saved
 	}
 	return nil
+}
+
+func (a *App) Switch(ctx context.Context, name string) (*App, error) {
+	profile, err := personal.Open(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	a.library.mu.Lock()
+	defer a.library.mu.Unlock()
+	return &App{Root: a.Root, Labs: a.Labs, Profile: profile, library: a.library}, nil
 }
 
 func stored(d catalog.Document) Question {

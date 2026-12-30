@@ -190,6 +190,9 @@ func (m *model) listPane(w, h int) string {
 
 func (m *model) status() string {
 	key := bright.Render("o") + " "
+	if m.linking && m.app.Reconnecting() {
+		return key + muted.Render("◌ Reconnecting…")
+	}
 	if m.linking {
 		return key + muted.Render("◌ Connecting…")
 	}

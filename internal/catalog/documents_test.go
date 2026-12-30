@@ -3,7 +3,6 @@ package catalog
 import (
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -38,11 +37,10 @@ func TestUsable(t *testing.T) {
 }
 
 func TestStoredQuestions(t *testing.T) {
-	if os.Getenv("LOCALOPS_TEST_MONGO") != "1" {
-		t.Skip("set LOCALOPS_TEST_MONGO=1 to read the configured MongoDB")
+	if os.Getenv("LOCALOPS_TEST_QUESTIONS") != "1" {
+		t.Skip("set LOCALOPS_TEST_QUESTIONS=1 to read the question server")
 	}
 	ctx := t.Context()
-	EnvFile = filepath.Join("..", "..", ".env")
 	docs, broken, err := Load(ctx)
 	if err != nil || len(docs) == 0 || len(broken) != 0 {
 		t.Fatalf("%d usable questions, skipped _id %v, error %v", len(docs), broken, err)

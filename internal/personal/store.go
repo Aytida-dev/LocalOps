@@ -30,16 +30,20 @@ type Store struct {
 
 var validUser = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
 
-func Open(ctx context.Context, name string) (*Store, error) {
+func Dir() (string, error) {
 	base := os.Getenv("XDG_STATE_HOME")
 	if base == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		base = filepath.Join(home, ".local/state")
 	}
-	dir, err := filepath.Abs(filepath.Join(base, "localops"))
+	return filepath.Abs(filepath.Join(base, "localops"))
+}
+
+func Open(ctx context.Context, name string) (*Store, error) {
+	dir, err := Dir()
 	if err != nil {
 		return nil, err
 	}
@@ -228,19 +232,20 @@ func (s *Store) BeginLab(ctx context.Context, id, key, mode string, started time
 	return err
 }
 
-func (s *Store) OpenLabs(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.QueryContext(ctx, "SELECT container_id FROM sessions WHERE user_id=? AND ended_ms IS NULL", s.ID)
+func (s *Store) OpenLabs(ctx context.Context) (map[string]time.Time, error) {
+	rows, err := s.QueryContext(ctx, "SELECT container_id,started_ms FROM sessions WHERE user_id=? AND ended_ms IS NULL", s.ID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	open := map[string]bool{}
+	open := map[string]time.Time{}
 	for rows.Next() {
 		var id string
-		if err = rows.Scan(&id); err != nil {
+		var at int64
+		if err = rows.Scan(&id, &at); err != nil {
 			return nil, err
 		}
-		open[id] = true
+		open[id] = time.UnixMilli(at)
 	}
 	return open, rows.Err()
 }

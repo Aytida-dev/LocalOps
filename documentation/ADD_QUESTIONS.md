@@ -2,7 +2,15 @@
 
 Every numbered question is one document in the `questions` collection of the `localops` database. To add one, you write four small files, test them in a throwaway database, then add the question to Atlas.
 
-You need Docker, Go and a `.env` file whose database user can write. Learners only need a user that can read. Run every command from the LocalOps folder, and use the same terminal from step 3 onwards.
+You need Docker, Go and a file named `.env` in the LocalOps folder with the login of a database user who can write:
+
+```sh
+MONGODB_URI="mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/"
+```
+
+Only this guide uses that file. The apps don't read it, because they get their questions from the question server. On Linux and Mac, run `chmod 600 .env` so that only you can read it. Git ignores it. Your IP address must be on the Atlas access list.
+
+Run every command from the LocalOps folder, and use the same terminal from step 3 onwards.
 
 ## 1. Pick a number and a short name
 
@@ -107,10 +115,17 @@ Wait a few seconds for the database to start, then add your question. The output
 add_question nightly-report
 ```
 
-Run the automatic test. It confirms that the check fails on the broken lab and passes after your solution.
+In a second terminal, start your own copy of the question server and leave it running.
 
 ```sh
-LOCALOPS_TEST_MONGO=1 LOCALOPS_TEST_DOCKER=1 go test -count=1 -v -run TestStoredQuestions/nightly-report ./internal/catalog
+MONGODB_URI=mongodb://127.0.0.1:27018 go -C server run ./local
+```
+
+Back in the first terminal, run the automatic test against it. The test confirms that the check fails on the broken lab and passes after your solution.
+
+```sh
+LOCAL="-X localops/internal/catalog.Server=http://127.0.0.1:8090/api/questions"
+LOCALOPS_TEST_QUESTIONS=1 LOCALOPS_TEST_DOCKER=1 go test -count=1 -v -ldflags "$LOCAL" -run TestStoredQuestions/nightly-report ./internal/catalog
 ```
 
 Look for `--- PASS: TestStoredQuestions/nightly-report`. If that line is missing, the test didn't find your question.
@@ -118,10 +133,10 @@ Look for `--- PASS: TestStoredQuestions/nightly-report`. If that line is missing
 Then play it yourself. The temporary folder keeps this out of your real history and saved questions.
 
 ```sh
-XDG_STATE_HOME=$(mktemp -d) ./localops
+XDG_STATE_HOME=$(mktemp -d) go run -ldflags "$LOCAL" ./cmd/localops
 ```
 
-Try a wrong or partial fix too, and make sure it fails. To change something, edit the files, remove the draft with this command and add it again.
+Try a wrong or partial fix too, and make sure it fails. To change something, edit the files, remove the draft with this command and add it again. Then restart the server in the second terminal, because it keeps its last answer for a minute.
 
 ```sh
 docker exec localops-draft mongosh --port 27018 --quiet localops --eval 'db.questions.deleteOne({_id: 31})'
@@ -144,10 +159,16 @@ add_question nightly-report
 
 This never overwrites anything. If the number or short name is taken, you get a duplicate key error and nothing is added.
 
-Run the test from step 3 once more to check the question in Atlas, then clean up.
+Wait a few minutes for the question server to pick it up, then test the live question.
 
 ```sh
-unset MONGODB_URI
+LOCALOPS_TEST_QUESTIONS=1 LOCALOPS_TEST_DOCKER=1 go test -count=1 -v -run TestStoredQuestions/nightly-report ./internal/catalog
+```
+
+Stop the server in the second terminal with `Ctrl+C`, then clean up.
+
+```sh
+unset MONGODB_URI LOCAL
 docker stop localops-draft
 ```
 
@@ -183,7 +204,7 @@ You can also edit the title, question or hint in MongoDB Compass. Keep the numbe
 | `initial state: expected pass=false, got true` | Setup didn't create the problem, or the check is too weak |
 | `step 1: expected pass=true, got false` | The solution doesn't satisfy the check. Play the lab, apply your fix by hand and run each line of `check.sh` to find the one that fails |
 | `not allowed to do action` or `not authorized` | The user in `.env` can only read. Use one that can write |
-| The question isn't in the app | Check that the top right corner says Online, then press `r` |
+| The question isn't in the app | Wait a few minutes, check that the top right corner says Online, then press `r` |
 
 ## Ask an LLM to write one
 

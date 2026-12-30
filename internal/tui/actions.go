@@ -78,6 +78,7 @@ type connected struct {
 
 type synced struct {
 	changed bool
+	due     bool
 	running map[string]string
 	err     error
 }
@@ -93,6 +94,7 @@ func (m *model) sync() tea.Cmd {
 		if s.changed, s.err = app.Sync(ctx); s.changed {
 			s.running, _ = app.Running(ctx)
 		}
+		s.due = app.Due()
 		return s
 	})
 }
@@ -343,6 +345,9 @@ ENV=/tmp/.tools/tui-env exec sh -i`, pauseStatus)
 			if v.running != nil && m.busy == "" {
 				m.observe(v.running)
 			}
+		}
+		if v.due && !m.linking {
+			return m, tea.Batch(m.watch(), m.sync(), m.connect(false))
 		}
 		return m, tea.Batch(m.watch(), m.sync())
 	case tea.KeyPressMsg:

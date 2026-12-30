@@ -69,7 +69,7 @@ func (a *App) sessions(ctx context.Context) (ready, unfinished map[string]string
 	}
 	ready = map[string]string{}
 	for key, id := range unfinished {
-		if open[id] {
+		if _, ok := open[id]; ok {
 			ready[key] = id
 			delete(unfinished, key)
 		}
@@ -120,6 +120,24 @@ func (a *App) resume(ctx context.Context, q Question) (Task, error) {
 	return t, err
 }
 
+func (a *App) sweep(ctx context.Context) error {
+	_, unfinished, err := a.sessions(ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range unfinished {
+		if err = docker.Remove(id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *App) Began(ctx context.Context, id string) (time.Time, error) {
+	open, err := a.Profile.OpenLabs(ctx)
+	return open[id], err
+}
+
 func (a *App) Start(ctx context.Context, q Question) (Task, error) {
 	t, err := a.resume(ctx, q)
 	if !errors.Is(err, ErrNotRunning) {
@@ -134,14 +152,8 @@ func (a *App) Start(ctx context.Context, q Question) (Task, error) {
 		return t, err
 	}
 	t.Resumed = false
-	_, unfinished, err := a.sessions(ctx)
-	if err != nil {
+	if err = a.sweep(ctx); err != nil {
 		return t, err
-	}
-	for _, id := range unfinished {
-		if err = docker.Remove(id); err != nil {
-			return t, err
-		}
 	}
 	if t.Question, err = a.latest(ctx, q); err != nil {
 		return t, err
@@ -150,6 +162,9 @@ func (a *App) Start(ctx context.Context, q Question) (Task, error) {
 		return t, err
 	}
 	if t.ID, err = a.owner().Launch(ctx, q.Key, t.Question.Exercise); err != nil {
+		if ctx.Err() != nil {
+			return t, errors.Join(ctx.Err(), a.sweep(context.WithoutCancel(ctx)))
+		}
 		return t, err
 	}
 	if err = a.Profile.BeginLab(ctx, t.ID, q.Key, "detached", time.Now()); err != nil {

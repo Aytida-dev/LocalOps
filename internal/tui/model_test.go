@@ -22,7 +22,7 @@ func testModel(t *testing.T) *model {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("PATH", t.TempDir())
-	t.Setenv("MONGODB_URI", "")
+	catalog.Server = ""
 	labs, err := lab.Load("../../labs")
 	if err != nil {
 		t.Fatal(err)
@@ -381,6 +381,17 @@ func TestRandomLab(t *testing.T) {
 	}
 }
 
+func TestLostConnection(t *testing.T) {
+	m := testModel(t)
+	if _, cmd := m.Update(synced{}); m.linking || cmd == nil {
+		t.Fatal("connected without a reason")
+	}
+	m.Update(synced{due: true})
+	if !m.linking || m.manual {
+		t.Fatal("a lost connection was not retried")
+	}
+}
+
 func TestOnlineSwitch(t *testing.T) {
 	m := testModel(t)
 	header := func(want string) {
@@ -397,7 +408,7 @@ func TestOnlineSwitch(t *testing.T) {
 	header("◌ Connecting…")
 	m.Update(cmd())
 	header("○ Offline")
-	if m.linking || m.manual || !strings.Contains(m.notice, "MONGODB_URI") {
+	if m.linking || m.manual || !strings.Contains(m.notice, "https://") {
 		t.Fatal(m.notice)
 	}
 	m.key("o")

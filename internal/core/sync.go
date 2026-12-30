@@ -26,13 +26,13 @@ func (a *App) Sync(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	stamp := fmt.Sprint(version, modified(a.labsDir()), modified(a.copyFile()))
-	l := &a.library
+	l := a.library
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if stamp == l.stamp {
+	if stamp == a.stamp {
 		return false, nil
 	}
-	l.stamp = stamp
+	a.stamp = stamp
 	labs, err := lab.Load(a.labsDir())
 	if err != nil {
 		return true, err
