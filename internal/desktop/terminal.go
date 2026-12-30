@@ -20,7 +20,7 @@ func (b *Bridge) OpenShell(lab string, cols, rows uint) (int, error) {
 	if active.ID != lab {
 		return 0, core.ErrNotRunning
 	}
-	shell, err := b.app.Terminal(b.ctx, core.Task{ID: lab}, cols, rows)
+	shell, err := b.current().Terminal(b.ctx, core.Task{ID: lab}, cols, rows)
 	if err != nil {
 		return 0, err
 	}

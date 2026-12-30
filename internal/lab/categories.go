@@ -5,6 +5,11 @@ import (
 	"strings"
 )
 
+var Groups = []string{
+	"Backend", "Containers & Kubernetes", "Databases", "Files & Storage", "Linux Processes",
+	"Logs & Monitoring", "Networking", "Security", "Shell & Data",
+}
+
 // A generated exercise may combine several comma-separated topics.
 func Categories(topic string) []string {
 	var groups []string

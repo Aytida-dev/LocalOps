@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=LocalOps
+Comment=Practice Linux troubleshooting
+Exec=localops-app
+Icon=localops
+Terminal=false
+Categories=Education;
+StartupWMClass=Localops-app
