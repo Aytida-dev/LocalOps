@@ -13,6 +13,7 @@ import (
 	"localops/internal/core"
 	"localops/internal/docker"
 	"localops/internal/lab"
+	"localops/internal/update"
 )
 
 type Bridge struct {
@@ -234,6 +235,8 @@ func (b *Bridge) Connect() error {
 	}
 	return err
 }
+
+func (b *Bridge) Update() (update.Offer, error) { return update.Check(b.ctx, false) }
 
 func (b *Bridge) Disconnect() { b.current().Disconnect() }
 

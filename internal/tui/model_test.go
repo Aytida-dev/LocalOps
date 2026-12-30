@@ -16,6 +16,7 @@ import (
 	"localops/internal/catalog"
 	"localops/internal/core"
 	"localops/internal/lab"
+	"localops/internal/update"
 )
 
 func testModel(t *testing.T) *model {
@@ -503,5 +504,31 @@ func TestOtherWindow(t *testing.T) {
 	m.Update(synced{changed: true, running: map[string]string{key: "two"}})
 	if m.running[key] != "" {
 		t.Fatal("replaced the running lab during a submit")
+	}
+}
+
+func TestUpdateOffer(t *testing.T) {
+	m := testModel(t)
+	if m.look() != nil {
+		t.Fatal("looked for updates while offline")
+	}
+	if m.key("u"); m.notice != "" || strings.Contains(ansi.Strip(m.View().Content), "Update") {
+		t.Fatal("offered an update without one", m.notice)
+	}
+	m.Update(update.Offer{Version: "1.2.0", Link: "https://example.com/a.zip"})
+	m.Update(update.Offer{})
+	for _, width := range []int{48, 72, 120} {
+		m.width = width
+		top, _, _ := strings.Cut(ansi.Strip(m.View().Content), "\n")
+		if !strings.Contains(top, "u ↑ Update 1.2.0  o ") || ansi.StringWidth(top) > width {
+			t.Fatalf("%d: %q", width, top)
+		}
+	}
+	if cmd := m.key("u"); cmd == nil || !strings.Contains(m.notice, "link copied") {
+		t.Fatal(m.notice)
+	}
+	m.offer.Command = "sudo apt install ./a.deb"
+	if cmd := m.key("u"); cmd == nil || !strings.Contains(m.notice, "command copied") || m.offer.Text() != m.offer.Command {
+		t.Fatal(m.notice)
 	}
 }

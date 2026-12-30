@@ -11,7 +11,7 @@ const ICONS = {
   moon: "M20 14.2A8.3 8.3 0 1 1 9.8 4 6.6 6.6 0 0 0 20 14.2",
   sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M18.5 5.5l-1.4 1.4M6.9 17.1l-1.4 1.4",
   other: "M6 12h.01M12 12h.01M18 12h.01",
-  plus: "M12 5.5v13M5.5 12h13",
+  plus: "M12 5.5v13M5.5 12h13", down: "M12 4v11M7 10.5l5 5 5-5M5 20h14",
   "Backend": "M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01",
   "Containers & Kubernetes": "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",
   "Databases": "M4.5 6c0-1.7 3.4-3 7.5-3s7.5 1.3 7.5 3-3.4 3-7.5 3-7.5-1.3-7.5-3M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3",
@@ -41,6 +41,8 @@ let active = { key: "", id: "", title: "", started: 0 };
 let docker = "";
 let people = [];
 let shade = "light";
+let offer = { version: "", link: "", command: "" };
+let looked = 0;
 const jobs = new Map();
 const net = { link: "trying", met: false, problem: "", turn: 0 };
 const clean = () => ({ query: "", found: null, hints: new Set(), answers: new Set(), drafts: {}, editing: 0, fresh: "", won: null, image: null, failed: false, asking: false });
@@ -235,10 +237,12 @@ function drawHome() {
   const scroll = $(".scroll", home);
   const top = scroll.scrollTop;
   const order = ["next", "flower", "activity", ...data.groups.map((name) => `cat:${name}`), "local"];
-  scroll.innerHTML = `<div class="top"><button class="find" data-w="search" data-open="search">${icon("search")}Search labs and notes</button><button class="small dice" data-w="random" data-act="random" aria-label="Random lab" data-tip="Random lab">${icon("dice")}</button><button class="small net" data-act="net" data-link="${net.link}" aria-label="${esc(link().slice(1).join(". "))}" data-tip="${esc(link()[2])}">${linked()}</button><button class="small theme" data-act="theme" aria-label="${shades()}" data-tip="${shades()}">${icon(shade === "dark" ? "sun" : "moon")}</button><button class="small me" data-w="me" data-open="people" aria-label="Profile: ${esc(data.profile)}" data-tip="${esc(data.profile)}">${badge(rank(data.profile) + 1, esc(data.profile.charAt(0).toUpperCase()))}<span class="word">${esc(data.profile)}</span></button></div><h1 class="hello">Hii, ${esc(data.profile)}</h1><div class="grid">${order.map(widget).join("")}</div>`;
+  scroll.innerHTML = `<div class="top"><button class="find" data-w="search" data-open="search">${icon("search")}Search labs and notes</button><button class="small dice" data-w="random" data-act="random" aria-label="Random lab" data-tip="Random lab">${icon("dice")}</button><button class="small net" data-act="net" data-link="${net.link}" aria-label="${esc(link().slice(1).join(". "))}" data-tip="${esc(link()[2])}">${linked()}</button><button class="small theme" data-act="theme" aria-label="${shades()}" data-tip="${shades()}">${icon(shade === "dark" ? "sun" : "moon")}</button><button class="small me" data-w="me" data-open="people" aria-label="Profile: ${esc(data.profile)}" data-tip="${esc(data.profile)}">${badge(rank(data.profile) + 1, esc(data.profile.charAt(0).toUpperCase()))}<span class="word">${esc(data.profile)}</span></button></div><div class="greet"><h1 class="hello">Hii, ${esc(data.profile)}</h1>${news()}</div><div class="grid">${order.map(widget).join("")}</div>`;
   scroll.scrollTop = top;
   sheets.forEach(pose);
 }
+
+const news = () => (offer.version ? button("update", `${icon("down")}Update to ${esc(offer.version)}`, "main") : "");
 
 const rank = (name) => Math.max(0, people.findIndex((p) => p.name === name));
 
@@ -714,6 +718,18 @@ async function connect(asked = false) {
   if (problem && asked && ready()) toast(problem);
 }
 
+async function look() {
+  if (!data.online || Date.now() - looked < 24 * 3600 * 1000) return;
+  looked = Date.now();
+  const found = await go.Update().catch(() => offer);
+  if (!found.version || found.version === offer.version) return;
+  offer = found;
+  const row = $(".greet", home);
+  $(".btn", row)?.remove();
+  row.insertAdjacentHTML("beforeend", news());
+  pop($(".btn", row));
+}
+
 function paint(node) {
   const set = () => {
     shade = shade === "dark" ? "light" : "dark";
@@ -976,6 +992,14 @@ const act = {
   forget: (id) => change(() => go.RemoveNote(+id)),
   retry: () => connect(true),
   theme: (_, node) => paint(node),
+  update: async () => {
+    if (!offer.command) {
+      window.runtime.BrowserOpenURL(offer.link);
+      return toast("The download opens in your browser. Close LocalOps before you replace it with the new version.");
+    }
+    const copied = await window.runtime.ClipboardSetText(offer.command).catch(() => false);
+    toast(copied ? "Install command copied. Paste it in a terminal, then open LocalOps again." : `Run this in a terminal: ${offer.command}`);
+  },
   net: async () => {
     if (net.link === "offline") return connect(true);
     net.turn++;
@@ -1149,9 +1173,10 @@ async function watch() {
   for (;;) {
     await new Promise((done) => setTimeout(done, 1000));
     if (jobs.has(data.profile)) continue;
-    const news = await go.Sync().catch(() => ({ changed: true, due: false }));
-    if (news.due) connect();
-    if (!news.changed && ++quiet < 5) continue;
+    const state = await go.Sync().catch(() => ({ changed: true, due: false }));
+    if (state.due) connect();
+    look();
+    if (!state.changed && ++quiet < 5) continue;
     quiet = 0;
     if (await load() && !jobs.has(data.profile)) draw();
   }

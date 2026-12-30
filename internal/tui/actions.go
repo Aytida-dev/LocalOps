@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"localops/internal/core"
+	"localops/internal/update"
 )
 
 type shellExit struct {
@@ -116,6 +117,18 @@ func (m *model) connect(asked bool) tea.Cmd {
 	m.linking, m.manual = true, false
 	ctx, app := m.ctx, m.app
 	return func() tea.Msg { return connected{app.Connect(ctx), asked} }
+}
+
+func (m *model) look() tea.Cmd {
+	if !m.app.Online() || !m.looked.IsZero() && time.Since(m.looked) < update.Wait {
+		return nil
+	}
+	m.looked = time.Now()
+	ctx := m.ctx
+	return func() tea.Msg {
+		offer, _ := update.Check(ctx, true)
+		return offer
+	}
 }
 
 func (m *model) toggle() tea.Cmd {
@@ -284,6 +297,11 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case connected:
 		m.settle(v)
 		return m, nil
+	case update.Offer:
+		if v.Version != "" {
+			m.offer = v
+		}
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = v.Width, v.Height
 		m.input.SetWidth(max(8, m.width-16))
@@ -349,7 +367,7 @@ ENV=/tmp/.tools/tui-env exec sh -i`, pauseStatus)
 		if v.due && !m.linking {
 			return m, tea.Batch(m.watch(), m.sync(), m.connect(false))
 		}
-		return m, tea.Batch(m.watch(), m.sync())
+		return m, tea.Batch(m.watch(), m.sync(), m.look())
 	case tea.KeyPressMsg:
 		if v.String() == "ctrl+c" || ((m.width < 48 || m.height < 14) && v.String() == "q") {
 			return m, tea.Quit
@@ -548,6 +566,15 @@ func (m *model) key(k string) tea.Cmd {
 		return m.input.Focus()
 	case "o":
 		return m.toggle()
+	case "u":
+		if m.offer.Version == "" {
+			return nil
+		}
+		m.notice = "Download link copied. It also shows when you quit."
+		if m.offer.Command != "" {
+			m.notice = "Update command copied. It also shows when you quit."
+		}
+		return tea.SetClipboard(m.offer.Text())
 	case "g":
 		m.random()
 		return nil

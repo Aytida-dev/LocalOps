@@ -26,10 +26,8 @@ docker version
 
 ### 2. Get the code
 
-The repository is private, so your GitHub account needs access to it.
-
 ```sh
-git clone https://github.com/somewhereMaDan/LocalOps.git
+git clone https://github.com/Aytida-dev/LocalOps.git
 cd LocalOps
 ```
 
@@ -137,6 +135,7 @@ These are for the terminal app.
 | `e`, `x` | Edit or delete the selected note on the Notes tab |
 | `h`, `v` | Toggle the hint or reveal the reference solution |
 | `o` | Switch between online and offline |
+| `u` | Copy the update command or download link, when a new version is out |
 | `r`, `q` | Refresh questions and activity, or quit |
 
 At 78 columns or more you get a side-by-side preview. The minimum size is 48 columns by 14 rows. Over SSH, allocate a terminal with `ssh -t`.
@@ -238,6 +237,12 @@ GitHub Actions builds the packages, with both apps in each:
 | Windows | `localops_VERSION_windows_amd64.zip`, or `arm64` for ARM |
 | Mac | `localops_VERSION_mac.zip` for the desktop app, `localops_VERSION_mac_terminal.tar.gz` for the terminal app |
 
+### Updates
+
+An installed copy asks the question server for the newest version when it goes online, and again every 24 hours. When there is one, the desktop app shows an **Update** button next to the greeting and the terminal app shows it in the top row. On Debian, Ubuntu and Arch you get an install command to paste in a terminal. Elsewhere you get the download, and you replace the old files yourself. Copies built from source and copies in offline mode don't ask.
+
+The server's answer, `/api/latest`, comes from the newest published release on GitHub, so a draft is never offered. It can take five minutes to show up. If you rename a package, change `packages` in `server/api/latest.go` too.
+
 An installed copy keeps its labs and history in `~/.local/state/localops` and gets the numbered labs from the [question server](#question-server).
 
 The Windows and Mac files are not signed, so the first launch shows a warning. On Windows choose **More info**, then **Run anyway**. On Mac open **System Settings**, **Privacy & Security**, then **Open Anyway**.
@@ -276,6 +281,13 @@ go run github.com/tc-hib/go-winres@v0.3.3 make --in winres.json --arch amd64,arm
 | `internal/lab` | Shared exercise data, script preparation, categories and local files |
 | `internal/personal` | SQLite schema, profiles, timed submissions, notes and bookmarks |
 | `internal/generator` | Templates for random labs |
-| `server` | Question server, a separate Go module |
+| `internal/update` | Newest version, and how to install it on this system |
+| `server` | Questions and the newest version, a separate Go module |
 
 `core` and the packages it uses never print, read the terminal or open a shell. They return data and errors, and `core.Task.Shell` returns the command that a front end runs in its own terminal. A test in `internal/core` enforces this.
+
+## Licence
+
+LocalOps is free for personal use, study, schools, charities and government under the [PolyForm Noncommercial License 1.0.0](LICENSE). You can change it and share it on the same terms. You can't sell it or use it for business. For that, ask the authors first.
+
+The same terms cover the questions that the question server sends. The fonts and the terminal library in `internal/desktop/assets/vendor` keep their own licences, which are in that folder.

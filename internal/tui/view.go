@@ -217,7 +217,11 @@ func (m *model) View() tea.View {
 	if w >= 72 {
 		name = mint.Render(m.app.Profile.Name) + "  "
 	}
-	top := spread(logo.Render(" >_ LocalOps ")+"  "+muted.Render("Linux labs"), name+muted.Render(fmt.Sprintf("%d running", len(m.running)))+"  "+m.status(), w)
+	count := muted.Render(fmt.Sprintf("%d running", len(m.running))) + "  "
+	if m.offer.Version != "" {
+		count = bright.Render("u") + " " + gold.Render("↑ Update "+m.offer.Version) + "  "
+	}
+	top := spread(logo.Render(" >_ LocalOps ")+"  "+muted.Render("Linux labs"), name+count+m.status(), w)
 	active := m.active()
 	if active.Key != "" {
 		title := mint.Render("● Task started  ") + bright.Render(active.Slug)
