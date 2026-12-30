@@ -1,0 +1,69 @@
+/* Shared visual rules from internal/desktop/assets/style.css */
+@font-face { font-display: swap; font-family: "Flex"; src: url("/vendor/flex.woff2") format("woff2"); font-weight: 1 1000; }
+@font-face { font-display: swap; font-family: "Code"; src: url("/vendor/code.woff2") format("woff2"); font-weight: 300 800; }
+* { box-sizing: border-box; margin: 0; }
+#app { view-transition-name: app; }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
+button, input, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; text-align: left; }
+ul { list-style: none; padding: 0; }
+#app {
+  --h1: 245; --h2: 92; --h3: 35;
+  --bg: oklch(.955 .018 var(--h1)); --card: oklch(.995 .004 var(--h1)); --text: oklch(.27 .045 var(--h1)); --soft: oklch(.46 .045 var(--h1));
+  --p: oklch(.49 .14 var(--h1)); --onp: oklch(.99 .01 var(--h1));
+  --pc: oklch(.87 .075 var(--h1)); --onpc: oklch(.28 .08 var(--h1));
+  --sc: oklch(.91 .1 var(--h2)); --onsc: oklch(.32 .065 var(--h2));
+  --tc: oklch(.87 .08 var(--h3)); --ontc: oklch(.33 .09 var(--h3));
+  --hot: oklch(.62 .19 var(--h3)); --good: oklch(.5 .13 152); --bad: oklch(.5 .18 27);
+  --term: oklch(.225 .04 var(--h1)); --termtext: oklch(.95 .012 var(--h1));
+  --bounce: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1);
+  background: var(--bg); color: var(--text); font: 16px/1.45 "Flex", sans-serif; font-variation-settings: "ROND" 100; 
+}
+#app.dark {
+  --bg: oklch(.2 .022 var(--h1)); --card: oklch(.27 .025 var(--h1)); --text: oklch(.94 .012 var(--h1)); --soft: oklch(.77 .03 var(--h1));
+  --p: oklch(.82 .1 var(--h1)); --onp: oklch(.24 .07 var(--h1));
+  --pc: oklch(.4 .085 var(--h1)); --onpc: oklch(.95 .025 var(--h1));
+  --sc: oklch(.42 .075 var(--h2)); --onsc: oklch(.96 .035 var(--h2));
+  --tc: oklch(.42 .095 var(--h3)); --ontc: oklch(.95 .03 var(--h3));
+  --hot: oklch(.74 .16 var(--h3)); --good: oklch(.8 .14 152); --bad: oklch(.78 .13 27); --term: oklch(.145 .02 var(--h1));
+}
+#app :focus-visible { outline: 3px solid var(--p); outline-offset: 3px; }
+#app svg { display: block; }
+.icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.small { position: relative; display: flex; align-items: center; justify-content: center; flex: none; min-width: 54px; height: 54px; padding: 0 15px; border-radius: 27px; background: var(--card); font-weight: 600; white-space: nowrap; transition: background .3s, color .3s; }
+.small .icon { transition: rotate .8s var(--bounce); }
+.dice { background: var(--tc); color: var(--ontc); }
+.dice:hover .icon { rotate: 90deg; }
+.theme:hover .icon { rotate: 40deg; }
+.petal rect { transform-box: fill-box; transform-origin: 50% 100%; transition: transform .6s var(--bounce); }
+.petal:hover rect { transform: scaleY(1.22); }
+.intro .petal rect { animation: bloom .8s var(--bounce) backwards; animation-delay: calc(var(--i) * 16ms + 120ms); }
+@keyframes bloom { from { transform: scaleY(0); } }
+.shape { position: relative; display: grid; place-items: center; width: 46px; height: 46px; flex: none; font-size: 14px; font-weight: 650; }
+.shape > svg:first-child { position: absolute; inset: 0; width: 100%; height: 100%; fill: color-mix(in oklab, currentColor 16%, transparent); transition: rotate .8s var(--bounce); }
+.shape > :last-child { position: relative; }
+.seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; flex: none; width: min(100%, 320px); padding: 4px; border-radius: 23px; background: color-mix(in oklab, var(--text) 8%, transparent); }
+.seg button { position: relative; height: 38px; border-radius: 19px; text-align: center; font-weight: 600; color: var(--soft); transition: color .25s; }
+.seg [aria-selected=true] { color: var(--onpc); }
+.seg i { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 19px; background: var(--pc); transition: translate .55s var(--bounce); }
+.seg[data-on=saved] i { translate: 100% 0; }
+.sign { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--good); color: var(--card); }
+.sign .icon { width: 16px; height: 16px; stroke-width: 3; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 50px; padding: 0 24px; border-radius: 25px; background: color-mix(in oklab, var(--text) 10%, transparent); font-size: 17px; font-weight: 600; white-space: nowrap; transition: border-radius .35s var(--bounce); }
+.btn:active { border-radius: 13px; }
+.btn.main { background: var(--p); color: var(--onp); }
+.btn.bad { background: var(--bad); color: var(--card); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn .icon { width: 21px; height: 21px; }
+.fold pre { min-height: 0; overflow: auto hidden; padding: 0 22px 20px; font: 14.5px/1.55 "Code", monospace; user-select: text; }
+.hint { padding: 0; background: var(--sc); color: var(--onsc); overflow: hidden; }
+.hint > button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 18px 22px; font-size: 17px; font-weight: 650; }
+.fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s cubic-bezier(.2, .9, .25, 1); }
+.fold p { min-height: 0; overflow: hidden; padding: 0 22px; user-select: text; }
+.fold p::after { content: ""; display: block; height: 20px; }
+.open .fold { grid-template-rows: 1fr; }
+.won .big { position: relative; display: grid; place-items: center; width: 168px; height: 168px; color: var(--good); }
+.won .big svg:first-child { position: absolute; inset: 0; fill: var(--card); animation: arrive 1.2s var(--bounce); }
+.won .big .icon { position: relative; width: 78px; height: 78px; stroke-width: 2.6; animation: arrive .9s var(--bounce) .12s backwards; }
+@keyframes arrive { from { scale: 0; rotate: -120deg; } }
+@media (prefers-reduced-motion: reduce) { #app *, #app *::before { animation: none !important; transition: none !important; } }
