@@ -15,7 +15,7 @@ Inspired by [SadServers](https://sadservers.com). LocalOps is a separate project
 | System | What to install |
 | --- | --- |
 | Linux | [Docker Engine](https://docs.docker.com/engine/install/). Then run `sudo usermod -aG docker $USER`, log out and log in again. This gives your user full control of the computer through Docker |
-| Windows | [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/), set to Linux containers |
+| Windows | [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/). It normally uses Linux containers, which the labs need |
 | Mac | [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/) |
 
 ### 2. LocalOps

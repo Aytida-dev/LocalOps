@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { Icon } from "./icons";
 import { repo, latest } from "./site";
 import { labs, execute } from "./labs.mjs";
+import { system } from "./system.mjs";
 import { FORMS, move, pop, spring, shake, still } from "./motion";
 
 export function Brand() {
@@ -220,6 +221,10 @@ function Preview({lab,close,next,pass}) {
 const platforms=[
   {
     name:"Linux",
+    before:<>
+      <p>Install <a href="https://docs.docker.com/engine/install/">Docker Engine</a>.</p>
+      <p>Run <code>sudo usermod -aG docker $USER</code>, then log out and log in again. Now you can use Docker without sudo. This gives your user full control of the computer through Docker.</p>
+    </>,
     parts:[
       {
         title:"Ubuntu and Debian",
@@ -237,6 +242,7 @@ const platforms=[
   },
   {
     name:"macOS",
+    before:<p>Install <a href="https://docs.docker.com/desktop/setup/install/mac-install/">Docker Desktop</a> and start it.</p>,
     parts:[{
       title:"Install on macOS",
       text:"For macOS 13 or newer, on Intel and Apple chips. Download the file ending in mac.zip, unpack it and move LocalOps to Applications.",
@@ -246,6 +252,10 @@ const platforms=[
   },
   {
     name:"Windows",
+    before:<>
+      <p>Install <a href="https://docs.docker.com/desktop/setup/install/windows-install/">Docker Desktop</a> and start it.</p>
+      <p>If a lab won’t start, right-click the Docker icon near the clock and choose <b>Switch to Linux containers</b>.</p>
+    </>,
     parts:[{
       title:"Install on Windows",
       text:"For Windows 10 or 11. Download the file ending in windows_amd64.zip, unpack it and open localops-app.exe. On an ARM computer, choose windows_arm64.zip.",
@@ -269,23 +279,19 @@ function Commands({text}) {
 
 export function Guide() {
   const [platform,choose]=useState(0);
-  useEffect(()=>{
-    if (/Win/.test(navigator.platform)) choose(2);
-    else if (/Mac/.test(navigator.platform)) choose(1);
-  },[]);
+  useEffect(()=>choose(platforms.findIndex(({name})=>name===system(navigator))),[]);
   return <section id="install">
     <div className="caption">
       <h2>Install LocalOps</h2>
       <div className="seg" role="group" aria-label="Operating system">
         <i style={{translate:platform*100+"% 0"}}/>
-        {platforms.map(({name},i)=><button key={name} aria-pressed={i===platform} onClick={()=>choose(i)}>{name}</button>)}
+        {platforms.map(({name},i)=><button key={name} aria-pressed={i===platform} onClick={()=>choose(i)}><Icon name={name}/>{name}</button>)}
       </div>
     </div>
     <div className="guide">
       <div className="setup">
         <h3>Before you start</h3>
-        <p>Install <a href="https://docs.docker.com/get-started/get-docker/">Docker</a> and start it. On Windows, set it to Linux containers.</p>
-        <p>On Linux, run <code>sudo usermod -aG docker $USER</code>, then log out and log in again. This gives your user full control of the computer through Docker.</p>
+        {platforms[platform].before}
         <h3>Your first lab</h3>
         <p>Choose a lab, select <b>Start lab</b> and accept the image download. Run <code>check</code> to test your fix, then select <b>Submit</b> to record the result.</p>
       </div>

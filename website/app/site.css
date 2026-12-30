@@ -64,7 +64,9 @@ h3,.lab strong{font-size:clamp(1.5rem,2.1vw,1.85rem);letter-spacing:-.025em;line
 .lab .round svg{width:21px;transition:scale .5s var(--bounce)}
 .lab:hover .round svg{scale:1.23}
 .sr{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
-.seg{grid-template-columns:repeat(3,1fr);max-width:100%}
+.seg{grid-template-columns:repeat(3,1fr);width:min(100%,396px)}
+.seg button{display:flex;align-items:center;justify-content:center;gap:8px}
+.seg .icon{width:18px;height:18px}
 .seg i{width:calc((100% - 8px)/3);background:var(--card)}
 .seg [aria-pressed=true]{color:var(--text)}
 .guide{display:grid;grid-template-columns:1fr 2fr;gap:18px}

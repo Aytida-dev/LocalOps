@@ -26,16 +26,20 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      new: ${{ steps.version.outputs.new }}
     steps:
       - uses: actions/checkout@v7
-      - name: Check that this version is new
+      - name: See if this version is new
+        id: version
         if: github.ref == 'refs/heads/release'
         run: |
           version=$(cat VERSION)
           echo "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "::error file=VERSION::VERSION must look like 1.2.3"; exit 1; }
           if git ls-remote --exit-code --tags origin "refs/tags/v$version"; then
-            echo "::error file=VERSION::$version is already released. Raise the number in VERSION"
-            exit 1
+            echo "::notice file=VERSION::$version is already released, so only the website goes live. Raise the number in VERSION to release the apps"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-go@v7
         with:
@@ -50,7 +54,7 @@ jobs:
 
   linux:
     needs: test
-    if: github.ref == 'refs/heads/release' || inputs.system == 'all' || inputs.system == 'linux'
+    if: needs.test.outputs.new == 'true' || inputs.system == 'all' || inputs.system == 'linux'
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     env:
@@ -73,7 +77,7 @@ jobs:
 
   windows:
     needs: test
-    if: github.ref == 'refs/heads/release' || inputs.system == 'all' || inputs.system == 'windows'
+    if: needs.test.outputs.new == 'true' || inputs.system == 'all' || inputs.system == 'windows'
     runs-on: windows-2025
     timeout-minutes: 30
     defaults:
@@ -109,7 +113,7 @@ jobs:
 
   mac:
     needs: test
-    if: github.ref == 'refs/heads/release' || inputs.system == 'all' || inputs.system == 'mac'
+    if: needs.test.outputs.new == 'true' || inputs.system == 'all' || inputs.system == 'mac'
     runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
@@ -135,8 +139,8 @@ jobs:
           path: dist/*.*
 
   release:
-    needs: [linux, windows, mac]
-    if: github.ref == 'refs/heads/release'
+    needs: [test, linux, windows, mac]
+    if: needs.test.outputs.new == 'true'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 10
