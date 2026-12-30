@@ -2,27 +2,86 @@
 
 A terminal app for practicing Linux troubleshooting. Each lab is a broken system in a Docker container on your own machine. You fix it in a real shell, submit it and get a pass or fail.
 
-## Get started
+## Install and run
 
-You need Linux or WSL 2, and Docker with Linux containers. Check that `docker version` shows both a client and a server.
+LocalOps runs on Linux, Windows and Mac. It is tested on Linux. The Windows and Mac versions build, but nobody has tried them on a real machine yet.
 
-- Linux: install [Docker Engine](https://docs.docker.com/engine/install/).
-- Windows: install [WSL 2](https://learn.microsoft.com/windows/wsl/install) with Ubuntu and [Docker Desktop with WSL integration](https://docs.docker.com/desktop/features/wsl/). Run everything below inside Ubuntu.
+### 1. Install the tools
 
-Create a `.env` file in this folder with the MongoDB connection string, then run `chmod 600 .env`. Git ignores it.
+You need [Git](https://git-scm.com/downloads), [Go 1.27.5 or newer](https://go.dev/dl/) and Docker with Linux containers.
+
+| System | Docker |
+| --- | --- |
+| Linux | [Docker Engine](https://docs.docker.com/engine/install/). To use it without `sudo`, run `sudo usermod -aG docker $USER`, then log out and back in. This gives your user root-level control of the machine through Docker |
+| Windows | [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/), set to Linux containers |
+| Mac | [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/) |
+
+Start Docker, then check that this shows both a client and a server:
+
+```sh
+docker version
+```
+
+### 2. Get the code
+
+The repository is private, so your GitHub account needs access to it.
+
+```sh
+git clone https://github.com/somewhereMaDan/LocalOps.git
+cd LocalOps
+```
+
+### 3. Add the MongoDB connection
+
+The numbered questions come from MongoDB. Create a file named `.env` in the `LocalOps` folder with this line, using the connection string you were given:
 
 ```sh
 MONGODB_URI="mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/"
 ```
 
-Build with Go 1.27.5 or newer, then open the app.
+On Linux and Mac, run `chmod 600 .env` so that only you can read it. Git ignores this file, so never paste the connection string anywhere else in the project. For MongoDB Atlas, your IP address must also be on the project's access list.
+
+You can skip this step. The app then opens offline with only the local and random labs.
+
+### 4. Build and open the TUI
+
+Linux and Mac:
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -buildvcs=false -o localops ./cmd/localops
+go build -o localops ./cmd/localops
 ./localops
 ```
 
-Keep the executable beside `labs/`, `runtime/` and `.env`. The first time you start a lab, the app offers to get the Docker image it needs. That step needs internet and happens once for local labs and once for catalog labs.
+Windows, in Windows Terminal with PowerShell:
+
+```powershell
+go build -o localops.exe ./cmd/localops
+.\localops.exe
+```
+
+Keep the program in this folder, beside `labs/`, `runtime/` and `.env`.
+
+### 5. Start your first lab
+
+Select a lab and press `s`. The first time, the app offers to get the Docker image it needs. That step needs internet and happens once for local labs and once for numbered labs. See [Play a lab](#play-a-lab) for what to do next.
+
+### Update
+
+```sh
+git pull
+```
+
+Then build again as in step 4. Your history, notes and bookmarks are stored outside this folder, so they stay.
+
+### If something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| The status says `Offline` and there are no numbered labs | Check `.env`, your internet connection and the Atlas access list, then press `o` |
+| Docker can't be reached | Start Docker Desktop, or run `sudo systemctl start docker` on Linux |
+| `permission denied` from Docker on Linux | Add your user to the `docker` group as in step 1, then log in again |
+| Docker is set to Windows containers | Choose "Switch to Linux containers" in the Docker Desktop menu |
+| The image build has no network | Run `docker build --network=host -t localops-lab:1 runtime` |
 
 ## Keys
 
@@ -58,7 +117,7 @@ A pass saves the result and removes the lab. A fail keeps it running so you can 
 
 ## Profile and history
 
-The app creates a profile from your Linux username. Attempts, passes, notes and bookmarks are stored in `$XDG_STATE_HOME/localops/personal.sqlite3`, or `~/.local/state/localops/personal.sqlite3` by default. Back that file up while the app is closed. To open another existing profile, run `LOCALOPS_USER=sam ./localops`.
+The app creates a profile from your system username. Attempts, passes, notes and bookmarks are stored in `$XDG_STATE_HOME/localops/personal.sqlite3`, or `.local/state/localops/personal.sqlite3` in your home folder by default. Back that file up while the app is closed. To open another existing profile, run `LOCALOPS_USER=sam ./localops`. In PowerShell, run `$env:LOCALOPS_USER="sam"` first.
 
 ## Questions
 
@@ -93,7 +152,7 @@ Each JSON file in `labs/` is a lab that works without MongoDB. Its lowercase fil
 
 Every lab runs as an unprivileged user with no network, a read-only root, no added capabilities, half a CPU and 64 processes. No host folder or Docker socket is mounted. Local labs use Alpine with 128 MiB of memory and a 32 MiB workspace. Catalog labs use the image in `runtime/Dockerfile` with 384 MiB and 160 MiB. Only run questions you trust.
 
-If the image build has no network, run `docker build --network=host -t localops-lab:1 runtime` yourself. For a machine without internet, copy `alpine:3.22` and `localops-lab:1` over with `docker image save` and `docker image load`.
+For a machine without internet, copy `alpine:3.22` and `localops-lab:1` over with `docker image save` and `docker image load`.
 
 ## Test
 
@@ -108,11 +167,12 @@ The first command needs neither Docker nor MongoDB. The third checks every lab i
 
 ## Project layout
 
-`cmd/localops` opens the interface in `internal/tui`, which is a front end over `internal/core`. A new front end, such as a desktop app, should call `core` too.
+`cmd/localops` opens the terminal interface in `internal/tui`, and `cmd/localops-app` opens the desktop app in `internal/desktop`. Both are front ends over `internal/core`, and both can be open at once: they share one history file, notice each other's changes and can't start, submit or close the same lab at the same time.
 
 | Package | Responsibility |
 | --- | --- |
 | `internal/tui` | Bubble Tea terminal interface |
+| `internal/desktop` | Desktop app window, the calls its page makes to `core`, and its terminal |
 | `internal/core` | Lab list, online and offline mode, search, random labs, progress, the one-task rule and graded submissions |
 | `internal/catalog` | Questions stored in MongoDB and their saved copy |
 | `internal/docker` | Local engine access, lab containers and checkers |
@@ -121,3 +181,15 @@ The first command needs neither Docker nor MongoDB. The third checks every lab i
 | `internal/generator` | Templates for random labs |
 
 `core` and the packages it uses never print, read the terminal or open a shell. They return data and errors, and `core.Task.Shell` returns the command that a front end runs in its own terminal. A test in `internal/core` enforces this.
+
+### Desktop app
+
+The desktop app isn't ready to use. It builds for Linux and Windows, but its window hasn't been tested and its design is being replaced. To work on it, use these commands. Linux needs the GTK 3 and WebKitGTK 4.1 development packages.
+
+```sh
+go build -tags desktop,production,webkit2_41 -o localops-app ./cmd/localops-app
+```
+
+```powershell
+go build -tags desktop,production -ldflags "-H windowsgui" -o localops-app.exe ./cmd/localops-app
+```

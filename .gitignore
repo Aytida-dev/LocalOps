@@ -1,4 +1,7 @@
 /localops
+/localops.exe
+/localops-app
+/localops-app.exe
 .env
 *.env
 *.test
