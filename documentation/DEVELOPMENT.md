@@ -170,7 +170,7 @@ Every push to `main` and every pull request runs the tests on Linux. To build al
 
 ### Release a version
 
-1. Raise the number in `VERSION` and push it to `main` with your other changes.
+1. Raise the number in `VERSION` and push it to `main` with your other changes. Without a new number, only the website goes live.
 2. Send `main` to the `release` branch:
 
 ```sh
@@ -189,6 +189,16 @@ AUR_KEY="$(cat path/to/aur-key)" ./packaging/aur/publish.sh 1.2.3 path/to/SHA256
 ```
 
 The `release` environment on GitHub holds the secrets: `RELEASE_KEY` signs the downloads, `APT_KEY` signs the apt index and `AUR_KEY`, once there is an account, signs in to the AUR.
+
+## Website
+
+`website/` is a Next.js site at [localops-labs.vercel.app](https://localops-labs.vercel.app). Vercel publishes it from the `release` branch. To put a website change live, push it to `main`, then send `main` to `release`:
+
+```sh
+git push origin main:release
+```
+
+If the version in `VERSION` is already released, only the website goes live and no packages are built. The install steps are in `website/app/controls.jsx`. Keep them the same as in the README.
 
 ## App icon
 
