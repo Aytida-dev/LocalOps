@@ -6,6 +6,8 @@ Each lab is a small broken system in a Docker container. You fix it in a real te
 
 You get a desktop app and a terminal app. Both share your progress.
 
+**Website:** [localops-labs.vercel.app](https://localops-labs.vercel.app). You can try three practice labs there in your browser.
+
 Inspired by [SadServers](https://sadservers.com). LocalOps is a separate project and has its own labs.
 
 ## Install
