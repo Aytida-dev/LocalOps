@@ -45,7 +45,7 @@ func Run() error {
 	b := open(context.Background(), core.Root(), os.Getenv("LOCALOPS_USER"))
 	defer b.close()
 	settings := &options.App{
-		Title: "LocalOps", Width: wide, Height: tall, MinWidth: 960, MinHeight: 640,
+		Title: "LocalOps", Width: wide, Height: tall, MinWidth: 420, MinHeight: 360,
 		BackgroundColour: options.NewRGB(231, 242, 252),
 		AssetServer:      &assetserver.Options{Assets: assets},
 		OnStartup: func(ctx context.Context) {
