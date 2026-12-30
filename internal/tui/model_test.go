@@ -532,3 +532,29 @@ func TestUpdateOffer(t *testing.T) {
 		t.Fatal(m.notice)
 	}
 }
+
+func TestOneKeyUpdate(t *testing.T) {
+	m := testModel(t)
+	m.Update(update.Offer{Version: "1.2.0", Link: "https://127.0.0.1:1/localops_1.2.0_amd64.deb", Auto: true})
+	cmd := m.key("u")
+	if cmd == nil || m.busy != "update" || !strings.Contains(ansi.Strip(m.View().Content), "Downloading 1.2.0 • 0%") {
+		t.Fatal("the update did not start", m.busy)
+	}
+	m.percent.Store(100)
+	if !strings.Contains(ansi.Strip(m.View().Content), "Installing 1.2.0") {
+		t.Fatal("no install notice")
+	}
+	m.Update(cmd())
+	if m.busy != "" || m.restart || m.offer.Auto || !strings.Contains(m.notice, "Not updated • the download could not start") {
+		t.Fatal("a failed update was not reported", m.notice)
+	}
+	if m.key("u"); !strings.Contains(m.notice, "link copied") {
+		t.Fatal("no manual way after a failure", m.notice)
+	}
+	if _, cmd = m.Update(fetched{"/nowhere/x.deb", []string{"apt-get"}}); cmd == nil {
+		t.Fatal("the install command did not run")
+	}
+	if _, cmd = m.Update(installed{}); cmd == nil || !m.restart {
+		t.Fatal("no restart after the update")
+	}
+}

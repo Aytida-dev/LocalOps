@@ -23,7 +23,6 @@ var packages = map[string]string{
 	"windows/amd64": "localops_VERSION_windows_amd64.zip",
 	"windows/arm64": "localops_VERSION_windows_arm64.zip",
 	"mac":           "localops_VERSION_mac.zip",
-	"mac/terminal":  "localops_VERSION_mac_terminal.tar.gz",
 	"deb/amd64":     "localops_VERSION_amd64.deb",
 	"arch/amd64":    "localops-VERSION-1-x86_64.pkg.tar.zst",
 }

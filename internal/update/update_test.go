@@ -22,7 +22,7 @@ func TestCheck(t *testing.T) {
 	Server = s.URL
 	const page = "https://example.com/tag/v1.10.0"
 	answer := func(version, link string) string {
-		return fmt.Sprintf(`{"version":%q,"page":%q,"files":{%q:%q}}`, version, page, system(false), link)
+		return fmt.Sprintf(`{"version":%q,"page":%q,"files":{%q:%q}}`, version, page, system(), link)
 	}
 
 	body = answer("1.10.0", "https://example.com/localops_1.10.0.zip")

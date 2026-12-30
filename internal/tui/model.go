@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"charm.land/bubbles/v2/textinput"
@@ -43,21 +44,23 @@ type model struct {
 	linking, manual, stale             bool
 	offer                              update.Offer
 	looked                             time.Time
+	percent                            atomic.Int32
+	restart                            bool
 }
 
-func Run(ctx context.Context, app *core.App) error {
+func Run(ctx context.Context, app *core.App) (bool, error) {
 	m, err := load(ctx, app)
 	if err != nil {
-		return err
+		return false, err
 	}
 	_, err = tea.NewProgram(m, tea.WithContext(ctx)).Run()
-	if m.offer.Version != "" {
+	if m.offer.Version != "" && !m.restart {
 		fmt.Printf("LocalOps %s is out. To update:\n%s\n", m.offer.Version, m.offer.Text())
 	}
 	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
-		return nil
+		return false, nil
 	}
-	return err
+	return m.restart, err
 }
 
 func load(ctx context.Context, app *core.App) (*model, error) {

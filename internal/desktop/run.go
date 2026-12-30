@@ -50,6 +50,8 @@ func Run() error {
 		AssetServer:      &assetserver.Options{Assets: assets},
 		OnStartup: func(ctx context.Context) {
 			b.progress = func(line string) { window.EventsEmit(ctx, "install", line) }
+			b.report = func(n int) { window.EventsEmit(ctx, "update", n) }
+			b.quit = func() { window.Quit(ctx) }
 			if runtime.GOOS == "windows" {
 				shrink(ctx)
 			}

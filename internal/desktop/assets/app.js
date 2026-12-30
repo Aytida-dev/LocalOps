@@ -41,7 +41,8 @@ let active = { key: "", id: "", title: "", started: 0 };
 let docker = "";
 let people = [];
 let shade = "light";
-let offer = { version: "", link: "", command: "" };
+let offer = { version: "", link: "", command: "", auto: false };
+let stage = "";
 let looked = 0;
 const jobs = new Map();
 const net = { link: "trying", met: false, problem: "", turn: 0 };
@@ -242,7 +243,13 @@ function drawHome() {
   sheets.forEach(pose);
 }
 
-const news = () => (offer.version ? button("update", `${icon("down")}Update to ${esc(offer.version)}`, "main") : "");
+const news = () => (offer.version ? button("update", stage ? `${form(1, "spin")}${stage}` : `${icon("down")}Update to ${esc(offer.version)}`, "main", stage ? "disabled" : "") : "");
+
+function tell(next) {
+  stage = next;
+  const node = $(".greet .btn", home);
+  if (node) node.outerHTML = news();
+}
 
 const rank = (name) => Math.max(0, people.findIndex((p) => p.name === name));
 
@@ -722,7 +729,7 @@ async function look() {
   if (!data.online || Date.now() - looked < 24 * 3600 * 1000) return;
   looked = Date.now();
   const found = await go.Update().catch(() => offer);
-  if (!found.version || found.version === offer.version) return;
+  if (stage || !found.version || found.version === offer.version) return;
   offer = found;
   const row = $(".greet", home);
   $(".btn", row)?.remove();
@@ -993,6 +1000,16 @@ const act = {
   retry: () => connect(true),
   theme: (_, node) => paint(node),
   update: async () => {
+    if (offer.auto) {
+      if (jobs.size) return toast("Wait until your lab is ready, then update.");
+      tell("Downloading");
+      return go.Upgrade().catch((error) => {
+        const cancelled = /update cancelled/.test(String(error?.message ?? error));
+        offer.auto = cancelled;
+        tell("");
+        toast(cancelled ? "Update cancelled." : `Not updated. ${sentence(error)} Click Update again to do it by hand.`);
+      });
+    }
     if (!offer.command) {
       window.runtime.BrowserOpenURL(offer.link);
       return toast("The download opens in your browser. Close LocalOps before you replace it with the new version.");
@@ -1155,6 +1172,8 @@ terminal.onChange(() => {
     if (tail) tail.textContent = terminal.tail() || lab(active.key).task;
   }, 250);
 });
+
+window.runtime.EventsOn("update", (n) => tell(n < 100 ? `Downloading ${n}%` : "Installing"));
 
 window.runtime.EventsOn("install", (line) => {
   const log = $("[data-log]");

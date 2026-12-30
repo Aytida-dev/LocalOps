@@ -347,6 +347,11 @@ func (m *model) View() tea.View {
 	}
 	if m.busy != "" {
 		info = mint.Render("Working • " + m.busy + "…")
+		if n := m.percent.Load(); m.busy == "update" && n < 100 {
+			info = mint.Render(fmt.Sprintf("Downloading %s • %d%%", m.offer.Version, n))
+		} else if m.busy == "update" {
+			info = mint.Render("Installing " + m.offer.Version + "…")
+		}
 	}
 	if m.mode != "" {
 		if m.mode != "search" && m.notice == "" {

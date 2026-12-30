@@ -22,6 +22,8 @@ type Bridge struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
 	progress func(string)
+	report   func(int)
+	quit     func()
 
 	mu      sync.Mutex
 	members map[string]*core.App
@@ -29,6 +31,7 @@ type Bridge struct {
 	stop    map[string]context.CancelFunc
 	shells  map[int]*docker.Shell
 	opened  int
+	offer   update.Offer
 }
 
 type Lab struct {
@@ -106,7 +109,7 @@ type Result struct {
 func open(ctx context.Context, root, profile string) *Bridge {
 	b := &Bridge{
 		members: map[string]*core.App{}, stop: map[string]context.CancelFunc{}, shells: map[int]*docker.Shell{},
-		progress: func(string) {},
+		progress: func(string) {}, report: func(int) {}, quit: func() {},
 	}
 	b.ctx, b.cancel = context.WithCancel(ctx)
 	app, err := core.New(root)
@@ -236,7 +239,38 @@ func (b *Bridge) Connect() error {
 	return err
 }
 
-func (b *Bridge) Update() (update.Offer, error) { return update.Check(b.ctx, false) }
+func (b *Bridge) Update() (update.Offer, error) {
+	offer, err := update.Check(b.ctx, false)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if offer.Version != "" {
+		b.offer = offer
+	}
+	return offer, err
+}
+
+func (b *Bridge) Upgrade() error {
+	b.mu.Lock()
+	offer := b.offer
+	b.mu.Unlock()
+	file, err := offer.Download(b.ctx, b.report)
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(filepath.Dir(file))
+	command, err := offer.Apply(file)
+	if err == nil && command != nil {
+		err = update.Elevate(command)
+	}
+	if err != nil {
+		return err
+	}
+	if update.Open() != nil {
+		return errors.New("the new version is in place. Close LocalOps and open it again")
+	}
+	b.quit()
+	return nil
+}
 
 func (b *Bridge) Disconnect() { b.current().Disconnect() }
 

@@ -79,6 +79,8 @@ jobs:
           go-version-file: go.mod
       - run: go test ./...
       - run: ./packaging/release.sh windows
+      - name: Update a running copy with the new package
+        run: LOCALOPS_TEST_PACKAGE="$(cygpath -m "$PWD"/dist/localops_*_windows_amd64.zip)" go test -count=1 -run TestPackage -v ./internal/update
       - name: Open the app
         shell: pwsh
         run: |
@@ -109,6 +111,8 @@ jobs:
           go-version-file: go.mod
       - run: go test ./...
       - run: ./packaging/release.sh mac
+      - name: Update a running copy with the new package
+        run: LOCALOPS_TEST_PACKAGE="$(echo "$PWD"/dist/localops_*_mac.zip)" go test -count=1 -run TestPackage -v ./internal/update
       - name: Open the app
         run: |
           open LocalOps.app
@@ -130,6 +134,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -138,8 +143,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
         run: |
           cd dist
           rm -f screen-*.png
           sha256sum -- * > SHA256SUMS
+          printf '%s\n' "$RELEASE_KEY" > "$RUNNER_TEMP/key.pem"
+          openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/key.pem" -in SHA256SUMS -out SHA256SUMS.sig
+          rm "$RUNNER_TEMP/key.pem"
+          openssl pkeyutl -verify -rawin -pubin -inkey ../internal/update/release.pub -in SHA256SUMS -sigfile SHA256SUMS.sig
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes -- *

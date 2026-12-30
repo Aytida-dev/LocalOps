@@ -12,6 +12,7 @@ import (
 
 	"localops/internal/core"
 	"localops/internal/tui"
+	"localops/internal/update"
 )
 
 func main() {
@@ -38,6 +39,10 @@ func run(ctx context.Context) error {
 	if err = app.OpenProfile(ctx, os.Getenv("LOCALOPS_USER")); err != nil {
 		return err
 	}
-	defer app.Profile.Close()
-	return tui.Run(ctx, app)
+	again, err := tui.Run(ctx, app)
+	app.Profile.Close()
+	if err != nil || !again {
+		return err
+	}
+	return update.Restart()
 }

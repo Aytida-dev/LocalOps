@@ -29,6 +29,9 @@ type Offer struct {
 	Version string `json:"version"`
 	Link    string `json:"link"`
 	Command string `json:"command"`
+	Auto    bool   `json:"auto"`
+
+	terminal bool
 }
 
 func (o Offer) Text() string {
@@ -51,21 +54,34 @@ func numbers(version string) []int {
 	return list
 }
 
-func system(terminal bool) string {
+func system() string {
 	switch runtime.GOOS {
 	case "darwin":
-		if terminal {
-			return "mac/terminal"
-		}
 		return "mac"
 	case "linux":
-		for _, kind := range [][2]string{{"dpkg", "deb/"}, {"pacman", "arch/"}} {
-			if _, err := exec.LookPath(kind[0]); err == nil {
-				return kind[1] + runtime.GOARCH
+		for kind, owner := range map[string][]string{"deb/": {"dpkg-query", "-S"}, "arch/": {"pacman", "-Qqo"}} {
+			out, _ := exec.Command(owner[0], owner[1], Path).Output()
+			if name := strings.FieldsFunc(string(out), func(r rune) bool { return r == ':' || r == '\n' }); len(name) > 0 && name[0] == "localops" {
+				return kind + runtime.GOARCH
 			}
 		}
 	}
 	return runtime.GOOS + "/" + runtime.GOARCH
+}
+
+func able(kind string, terminal bool) bool {
+	switch {
+	case kind == "mac":
+		return bundle() != ""
+	case strings.HasPrefix(kind, "windows/"):
+		return true
+	}
+	root := "pkexec"
+	if terminal {
+		root = "sudo"
+	}
+	_, err := exec.LookPath(root)
+	return err == nil
 }
 
 func command(system, link string) string {
@@ -84,6 +100,7 @@ func Check(ctx context.Context, terminal bool) (Offer, error) {
 	if mine == nil {
 		return Offer{}, nil
 	}
+	tidy()
 	r, err := http.NewRequestWithContext(ctx, http.MethodGet, Server, nil)
 	if err != nil {
 		return Offer{}, err
@@ -111,9 +128,9 @@ func Check(ctx context.Context, terminal bool) (Offer, error) {
 	if theirs := numbers(latest.Version); theirs == nil || slices.Compare(theirs, mine) <= 0 {
 		return Offer{}, nil
 	}
-	kind := system(terminal)
+	kind := system()
 	if link := latest.Files[kind]; safe.MatchString(link) {
-		return Offer{latest.Version, link, command(kind, link)}, nil
+		return Offer{latest.Version, link, command(kind, link), able(kind, terminal), terminal}, nil
 	}
 	if !safe.MatchString(latest.Page) {
 		return Offer{}, errors.New("the update server sent an unsafe link")

@@ -135,7 +135,7 @@ These are for the terminal app.
 | `e`, `x` | Edit or delete the selected note on the Notes tab |
 | `h`, `v` | Toggle the hint or reveal the reference solution |
 | `o` | Switch between online and offline |
-| `u` | Copy the update command or download link, when a new version is out |
+| `u` | Install the new version, when there is one |
 | `r`, `q` | Refresh questions and activity, or quit |
 
 At 78 columns or more you get a side-by-side preview. The minimum size is 48 columns by 14 rows. Over SSH, allocate a terminal with `ssh -t`.
@@ -235,11 +235,15 @@ GitHub Actions builds the packages, with both apps in each:
 | Debian, Ubuntu | `localops_VERSION_amd64.deb`, install with `sudo apt install ./FILE` |
 | Arch | `localops-VERSION-1-x86_64.pkg.tar.zst`, install with `sudo pacman -U FILE` |
 | Windows | `localops_VERSION_windows_amd64.zip`, or `arm64` for ARM |
-| Mac | `localops_VERSION_mac.zip` for the desktop app, `localops_VERSION_mac_terminal.tar.gz` for the terminal app |
+| Mac | `localops_VERSION_mac.zip`. Move `LocalOps.app` to Applications. The terminal app is inside it: run `/Applications/LocalOps.app/Contents/MacOS/localops` |
 
 ### Updates
 
-An installed copy asks the question server for the newest version when it goes online, and again every 24 hours. When there is one, the desktop app shows an **Update** button next to the greeting and the terminal app shows it in the top row. On Debian, Ubuntu and Arch you get an install command to paste in a terminal. Elsewhere you get the download, and you replace the old files yourself. Copies built from source and copies in offline mode don't ask.
+An installed copy asks the question server for the newest version when it goes online, and again every 24 hours. When there is one, the desktop app shows an **Update** button next to the greeting and the terminal app shows it in the top row. One click, or `u`, downloads it, installs it and opens LocalOps again. A lab that is running keeps running. Linux asks for your password. Copies built from source and copies in offline mode don't ask for updates.
+
+If it can't install, for example because your user can't change the folder, the same button gives you the download, or an install command on Debian, Ubuntu and Arch.
+
+Every release has a list of checksums, `SHA256SUMS`, signed with a private key. The app has the public key in `internal/update/release.pub` and installs only a file that is on a signed list, has the right checksum and is newer than itself. The private key is the `RELEASE_KEY` secret on GitHub. **Keep a second copy of it somewhere safe.** Without it, installed copies refuse every later update, and people have to download the new version by hand.
 
 The server's answer, `/api/latest`, comes from the newest published release on GitHub, so a draft is never offered. It can take five minutes to show up. If you rename a package, change `packages` in `server/api/latest.go` too.
 
@@ -254,7 +258,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-That makes a draft release with every file attached. Check it on GitHub, then publish it.
+That makes a signed draft release with every file attached. Check it on GitHub, then publish it. Don't replace a file in it, because the app would refuse it.
 
 `packaging/aur/PKGBUILD` is the recipe for the AUR. It downloads the `.deb` from the release, so it needs a public repository. For each release, change `pkgver`, run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`, then push both files to the AUR.
 

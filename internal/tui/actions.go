@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -77,6 +79,16 @@ type connected struct {
 	asked bool
 }
 
+type fetched struct {
+	file    string
+	command []string
+}
+
+type installed struct {
+	file string
+	err  error
+}
+
 type synced struct {
 	changed bool
 	due     bool
@@ -128,6 +140,21 @@ func (m *model) look() tea.Cmd {
 	return func() tea.Msg {
 		offer, _ := update.Check(ctx, true)
 		return offer
+	}
+}
+
+func (m *model) upgrade() tea.Cmd {
+	ctx, offer := m.ctx, m.offer
+	return func() tea.Msg {
+		file, err := offer.Download(ctx, func(n int) { m.percent.Store(int32(n)) })
+		if err != nil {
+			return installed{err: err}
+		}
+		command, err := offer.Apply(file)
+		if err != nil || command == nil {
+			return installed{file, err}
+		}
+		return fetched{file, command}
 	}
 }
 
@@ -297,6 +324,25 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case connected:
 		m.settle(v)
 		return m, nil
+	case fetched:
+		return m, tea.ExecProcess(exec.Command("sudo", v.command...), func(err error) tea.Msg {
+			if err != nil {
+				err = errors.New("sudo " + v.command[0] + " failed")
+			}
+			return installed{v.file, err}
+		})
+	case installed:
+		m.busy = ""
+		if v.file != "" {
+			os.RemoveAll(filepath.Dir(v.file))
+		}
+		if v.err != nil {
+			m.offer.Auto = false
+			m.notice = "Not updated • " + v.err.Error() + ". Press u for the manual way."
+			return m, nil
+		}
+		m.restart = true
+		return m, tea.Quit
 	case update.Offer:
 		if v.Version != "" {
 			m.offer = v
@@ -569,6 +615,11 @@ func (m *model) key(k string) tea.Cmd {
 	case "u":
 		if m.offer.Version == "" {
 			return nil
+		}
+		if m.offer.Auto {
+			m.busy = "update"
+			m.percent.Store(0)
+			return m.upgrade()
 		}
 		m.notice = "Download link copied. It also shows when you quit."
 		if m.offer.Command != "" {

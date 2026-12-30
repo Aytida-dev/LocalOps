@@ -27,6 +27,12 @@ contents:
   - src: LICENSE
     dst: /usr/share/doc/localops/copyright
     packager: deb
+  - src: dist/notices/THIRD-PARTY.txt
+    dst: /usr/share/doc/localops/THIRD-PARTY.txt
+    packager: deb
+  - src: dist/notices/THIRD-PARTY.txt
+    dst: /usr/share/licenses/localops/THIRD-PARTY.txt
+    packager: archlinux
   - src: LICENSE
     dst: /usr/share/licenses/localops/LICENSE
     packager: archlinux
