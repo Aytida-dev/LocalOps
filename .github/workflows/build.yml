@@ -1,0 +1,136 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('v0.0.{0}', github.run_number) }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./internal/... ./cmd/localops
+      - run: go test -race ./...
+      - run: go -C server vet ./...
+      - run: go -C server test -race ./...
+      - name: Test the local labs in Docker
+        run: ./test-install.sh
+
+  linux:
+    needs: test
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      GOARCH: amd64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev xvfb imagemagick
+      - run: ./packaging/release.sh linux
+      - run: sudo apt-get install -y ./dist/localops_*_amd64.deb
+      - name: Open the installed app
+        run: xvfb-run -a -s "-screen 0 1280x860x24" sh -c 'localops-app & app=$!; sleep 10; import -window root dist/screen-linux.png; kill $app'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: dist/*.*
+
+  windows:
+    needs: test
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: ./packaging/release.sh windows
+      - name: Open the app
+        shell: pwsh
+        run: |
+          $app = Start-Process dist/windows-amd64/localops-app.exe -PassThru
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+          $image.Save("$PWD/dist/screen-windows.png")
+          if ($app.HasExited) { throw "the app closed with code $($app.ExitCode)" }
+          Stop-Process $app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*.*
+
+  mac:
+    needs: test
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: ./packaging/release.sh mac
+      - name: Open the app
+        run: |
+          open LocalOps.app
+          sleep 15
+          screencapture -x dist/screen-mac.png || true
+          pgrep -x localops-app
+          pkill -x localops-app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: dist/*.*
+
+  release:
+    needs: [linux, windows, mac]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Make a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          rm -f screen-*.png
+          sha256sum -- * > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes -- *

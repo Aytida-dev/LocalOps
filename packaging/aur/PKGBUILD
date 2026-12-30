@@ -1,0 +1,17 @@
+pkgname=localops-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Practice Linux troubleshooting in Docker labs"
+arch=(x86_64)
+url="https://github.com/somewhereMaDan/LocalOps"
+license=(LicenseRef-custom)
+depends=(gtk3 webkit2gtk-4.1 docker)
+provides=(localops)
+conflicts=(localops)
+options=(!strip !debug)
+source=("$url/releases/download/v$pkgver/localops_${pkgver}_amd64.deb")
+sha256sums=(SKIP)
+
+package() {
+  bsdtar -xf data.tar.* -C "$pkgdir"
+}

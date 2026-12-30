@@ -1,0 +1,37 @@
+name: localops
+arch: ${GOARCH}
+platform: linux
+version: ${VERSION}
+section: education
+maintainer: LocalOps <somewhereMaDan@users.noreply.github.com>
+description: |
+  Practice Linux troubleshooting in Docker labs.
+  Includes the desktop app and the terminal app.
+homepage: https://github.com/somewhereMaDan/LocalOps
+contents:
+  - src: dist/linux/localops
+    dst: /usr/bin/localops
+  - src: dist/linux/localops-app
+    dst: /usr/bin/localops-app
+  - src: packaging/linux/LocalOps.desktop
+    dst: /usr/share/applications/LocalOps.desktop
+  - src: packaging/icon/localops.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/localops.svg
+  - src: packaging/icon/16.png
+    dst: /usr/share/icons/hicolor/16x16/apps/localops.png
+  - src: packaging/icon/24.png
+    dst: /usr/share/icons/hicolor/24x24/apps/localops.png
+  - src: packaging/icon/32.png
+    dst: /usr/share/icons/hicolor/32x32/apps/localops.png
+overrides:
+  deb:
+    depends:
+      - libgtk-3-0
+      - libwebkit2gtk-4.1-0
+    recommends:
+      - docker.io | docker-ce | podman-docker
+  archlinux:
+    depends:
+      - gtk3
+      - webkit2gtk-4.1
+      - docker

@@ -1,8 +1,10 @@
 # LocalOps
 
-A terminal app for practicing Linux troubleshooting. Each lab is a broken system in a Docker container on your own machine. You fix it in a real shell, submit it and get a pass or fail.
+A terminal app and a desktop app for practicing Linux troubleshooting. Each lab is a broken system in a Docker container on your own machine. You fix it in a real shell, submit it and get a pass or fail.
 
 ## Install and run
+
+These steps are for the terminal app. For the window with buttons, follow steps 1 and 2, then [Desktop app](#desktop-app).
 
 LocalOps runs on Linux, Windows and Mac. It is tested on Linux. The Windows and Mac versions build, but nobody has tried them on a real machine yet.
 
@@ -31,19 +33,7 @@ git clone https://github.com/somewhereMaDan/LocalOps.git
 cd LocalOps
 ```
 
-### 3. Add the MongoDB connection
-
-The numbered questions come from MongoDB. Create a file named `.env` in the `LocalOps` folder with this line, using the connection string you were given:
-
-```sh
-MONGODB_URI="mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/"
-```
-
-On Linux and Mac, run `chmod 600 .env` so that only you can read it. Git ignores this file, so never paste the connection string anywhere else in the project. For MongoDB Atlas, your IP address must also be on the project's access list.
-
-You can skip this step. The app then opens offline with only the local and random labs.
-
-### 4. Build and open the TUI
+### 3. Build and open the TUI
 
 Linux and Mac:
 
@@ -59,9 +49,9 @@ go build -o localops.exe ./cmd/localops
 .\localops.exe
 ```
 
-Keep the program in this folder, beside `labs/`, `runtime/` and `.env`.
+It needs no login or setup file. In this folder it uses `labs/` and `runtime/`. Anywhere else it uses the copies built into it.
 
-### 5. Start your first lab
+### 4. Start your first lab
 
 Select a lab and press `s`. The first time, the app offers to get the Docker image it needs. That step needs internet and happens once for local labs and once for numbered labs. See [Play a lab](#play-a-lab) for what to do next.
 
@@ -71,19 +61,65 @@ Select a lab and press `s`. The first time, the app offers to get the Docker ima
 git pull
 ```
 
-Then build again as in step 4. Your history, notes and bookmarks are stored outside this folder, so they stay.
+Then build again as in step 3. Your history, notes and bookmarks are stored outside this folder, so they stay.
 
 ### If something goes wrong
 
 | What you see | What to do |
 | --- | --- |
-| The status says `Offline` and there are no numbered labs | Check `.env`, your internet connection and the Atlas access list, then press `o` |
+| The status says `Offline` and there are no numbered labs | Check your internet connection, then press `o` |
 | Docker can't be reached | Start Docker Desktop, or run `sudo systemctl start docker` on Linux |
 | `permission denied` from Docker on Linux | Add your user to the `docker` group as in step 1, then log in again |
 | Docker is set to Windows containers | Choose "Switch to Linux containers" in the Docker Desktop menu |
 | The image build has no network | Run `docker build --network=host -t localops-lab:1 runtime` |
 
+## Desktop app
+
+The desktop app has the same labs, history and profiles as the terminal app, with a terminal built in. You can keep both open: a lab started in one shows up in the other. It is tested on Linux. The Windows version builds but hasn't been tried on a real machine, and the Mac version hasn't been built yet.
+
+Finish steps 1 and 2 above, then build it.
+
+Linux needs a C compiler and the GTK 3 and WebKitGTK 4.1 packages. On Ubuntu or Debian:
+
+```sh
+sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+go build -tags desktop,production,webkit2_41 -o localops-app ./cmd/localops-app
+./localops-app
+```
+
+To get the icon and open LocalOps from your app menu, run this once. `./packaging/linux.sh remove` undoes it.
+
+```sh
+./packaging/linux.sh
+```
+
+Windows 10 and 11 already have what it needs. In PowerShell:
+
+```powershell
+go build -tags desktop,production -ldflags "-H windowsgui" -o localops-app.exe ./cmd/localops-app
+.\localops-app.exe
+```
+
+Mac needs Apple's command line tools:
+
+```sh
+xcode-select --install
+./packaging/mac.sh
+open LocalOps.app
+```
+
+You can move `LocalOps.app` to your Applications folder.
+
+- **Top row:** search, a random lab, the connection, light or dark, and your profile. The connection is green when online, amber while connecting and red when offline. Click it to switch.
+- **Moving around:** the round button at the top left goes back one page, and so does `Esc`. Swipe up from the line at the bottom, or click it, to go home. `/` opens search.
+- **Finding labs:** a category with more than six labs has filters for labs you haven’t passed and for difficulty. Long lists load more as you scroll.
+- **Progress flower:** one petal per numbered lab. Above 30 labs, each petal stands for a few of them and fills up as you pass them. Click a petal to open its next lab.
+- **Terminal:** copy with `Ctrl+Shift+C` and paste with `Ctrl+Shift+V`. Typing `exit` ends only that terminal. Your lab keeps running until you pass it, close it or reach the two-hour limit.
+- **Profiles:** switch or add one from the top right. Each has its own progress, notes and running lab. Both apps open with the last profile you chose here.
+
 ## Keys
+
+These are for the terminal app.
 
 | Keys | Action |
 | --- | --- |
@@ -121,16 +157,16 @@ The app creates a profile from your system username. Attempts, passes, notes and
 
 ## Questions
 
-Numbered catalog questions live only in MongoDB, in `localops.questions`. The app reads them and never writes, so give learners a read-only database user. For MongoDB Atlas, add each machine's IP address to the project's access list. Without a connection the app uses its saved copy.
+Numbered catalog questions live only in MongoDB, in `localops.questions`. The apps get them from the [question server](#question-server) and never connect to MongoDB themselves, so they contain no database login. Without a connection it uses its saved copy.
 
 ### Online and offline
 
-The top right corner shows `Online` or `Offline`, and `o` switches between them.
+The top right corner shows `Online`, `Offline` or that it is connecting, and `o` switches between them.
 
-- **Online:** the app loads the questions from MongoDB when it opens and when you press `r`. It re-reads a question when you start or submit it. Each full load also saves a copy to `questions.json`, next to your history file.
-- **Offline:** the app uses that saved copy and doesn't contact MongoDB. The date of the copy appears next to the status in windows at least 90 columns wide.
+- **Online:** the app loads the questions when it opens and when you press `r`. It re-reads a question when you start or submit it. Each full load also saves a copy to `questions.json`, next to your history file.
+- **Offline:** the app uses that saved copy and doesn't ask for new ones. The date of the copy appears next to the status in windows at least 90 columns wide.
 
-The app opens from the saved copy and connects in the background. If the connection fails, it goes offline by itself, and `r` or `o` tries again. If you chose offline with `o`, it stays offline until you press `o` again or restart the app.
+The app opens from the saved copy and connects in the background. If the connection drops, it shows `Reconnecting` and tries up to three times while you keep working with the saved copy. If that fails it goes offline, and comes back by itself when it can. `r` or `o` tries right away. If you chose offline with `o`, it stays offline until you press `o` again or restart the app.
 
 Before you rely on offline mode, open the app online once, then start one catalog lab and one local lab so that both Docker images are on your machine. Don't edit `questions.json`, because the next connection replaces it.
 
@@ -138,15 +174,40 @@ To add, change or remove a question, follow [Add a question to MongoDB](document
 
 The questions are original cases set in a company, with teams such as payroll, HR, finance, legal and sales. Questions 8, 9, 26 and 29 use files that stand in for a container image, a cluster or a network. The others run the real programs.
 
+### Question server
+
+`server/` is one small function that reads `localops.questions` and returns the list as JSON. It runs at `https://localops-bk.vercel.app/api/questions` on Vercel's free plan, which is for non-commercial projects. Vercel keeps each answer for a minute, so MongoDB gets about one read a minute however many people use the app. An edit in MongoDB reaches the apps a few minutes later.
+
+Anyone who has the address can read every question, including its check and solution. The app needs all of them, so don't put anything secret in a question.
+
+After you change the code in `server/`, run `pnpm dlx vercel deploy --prod` in that folder. Editing questions needs no deploy. If you change the password of its database user, run `pnpm dlx vercel env rm MONGODB_URI production`, add the new one as below and deploy again. To set it up from scratch:
+
+1. In Atlas, open **Database Access** and add a user for the server. Under **Specific Privileges** choose the role `read` on the database `localops`, and nothing else.
+2. In Atlas, open **Network Access** and allow `0.0.0.0/0`, because Vercel has no fixed IP address. Every database user can then sign in from anywhere, so they all need long random passwords.
+3. In a terminal, create the project, store the new user's connection string when it asks for a value, and publish:
+
+```sh
+cd server
+pnpm dlx vercel login
+pnpm dlx vercel link
+pnpm dlx vercel env add MONGODB_URI production
+pnpm dlx vercel deploy --prod
+```
+
+4. Open `https://YOUR-PROJECT.vercel.app/api/questions`. You should see the questions.
+5. Put that address in `Server` in `internal/catalog/server.go` and build the app again.
+
+Use only an address that you own. The app runs each question's setup script in a lab container, so whoever controls the address controls those scripts.
+
 ### Random labs
 
-Press `g` for a new lab with random names, numbers and data. The topics are permissions, symlinks, ports, logs, CSV and processes. With a category selected, you get a topic from that category. It works without MongoDB.
+Press `g` for a new lab with random names, numbers and data. The topics are permissions, symlinks, ports, logs, CSV and processes. With a category selected, you get a topic from that category. It works offline.
 
 Each random lab is saved in `labs/` as `TOPIC-NUMBER.json`, so your history and notes keep working. To remove one, close the app and delete its file. Git shows these files as new, so check `git status` before you commit.
 
 ### Local labs
 
-Each JSON file in `labs/` is a lab that works without MongoDB. Its lowercase filename is the lab ID. Provide title, topic, task, hint, setup, check and a solutions array with one shell script per stage. Use POSIX shell and Alpine tools. Setup runs once in `/tmp` with `set -eu`. Check must return zero only when the lab is solved and must be safe to repeat.
+Each JSON file in `labs/` is a lab that works offline. Its lowercase filename is the lab ID. Provide title, topic, task, hint, setup, check and a solutions array with one shell script per stage. Use POSIX shell and Alpine tools. Setup runs once in `/tmp` with `set -eu`. Check must return zero only when the lab is solved and must be safe to repeat.
 
 ## What runs in Docker
 
@@ -160,10 +221,46 @@ For a machine without internet, copy `alpine:3.22` and `localops-lab:1` over wit
 go test ./...
 go vet ./...
 LOCALOPS_TEST_DOCKER=1 go test -count=1 ./...
-LOCALOPS_TEST_MONGO=1 LOCALOPS_TEST_DOCKER=1 go test -count=1 ./internal/catalog
+LOCALOPS_TEST_QUESTIONS=1 LOCALOPS_TEST_DOCKER=1 go test -count=1 ./internal/catalog
+go -C server test ./...
 ```
 
-The first command needs neither Docker nor MongoDB. The third checks every lab in `labs/` before and after its reference fix. The last does the same for every question in MongoDB and changes nothing. Tests never touch your saved progress. `bash test-install.sh` builds the app and checks the local labs in one step.
+The first command needs neither Docker nor the internet. The third checks every lab in `labs/` before and after its reference fix. The fourth does the same for every question on the question server and changes nothing. The last tests the server itself. Tests never touch your saved progress. `bash test-install.sh` builds the app and checks the local labs in one step.
+
+## Packages
+
+GitHub Actions builds the packages, with both apps in each:
+
+| System | File |
+| --- | --- |
+| Debian, Ubuntu | `localops_VERSION_amd64.deb`, install with `sudo apt install ./FILE` |
+| Arch | `localops-VERSION-1-x86_64.pkg.tar.zst`, install with `sudo pacman -U FILE` |
+| Windows | `localops_VERSION_windows_amd64.zip`, or `arm64` for ARM |
+| Mac | `localops_VERSION_mac.zip` for the desktop app, `localops_VERSION_mac_terminal.tar.gz` for the terminal app |
+
+An installed copy keeps its labs and history in `~/.local/state/localops` and gets the numbered labs from the [question server](#question-server).
+
+The Windows and Mac files are not signed, so the first launch shows a warning. On Windows choose **More info**, then **Run anyway**. On Mac open **System Settings**, **Privacy & Security**, then **Open Anyway**.
+
+Every push to `main` and every pull request runs the tests on Linux. To build all the packages without releasing them, open **Actions**, **Build**, **Run workflow**. To release, push a tag:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+That makes a draft release with every file attached. Check it on GitHub, then publish it.
+
+`packaging/aur/PKGBUILD` is the recipe for the AUR. It downloads the `.deb` from the release, so it needs a public repository. For each release, change `pkgver`, run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`, then push both files to the AUR.
+
+## App icon
+
+The pictures are in `packaging/icon`, and `internal/desktop/icon.png` is the one Linux windows use. The Windows icon is built into the two `.syso` files in `cmd/localops-app`, which Go adds to the `.exe` by itself. After changing the pictures, make them again:
+
+```sh
+cd packaging/windows
+go run github.com/tc-hib/go-winres@v0.3.3 make --in winres.json --arch amd64,arm64 --out ../../cmd/localops-app/rsrc
+```
 
 ## Project layout
 
@@ -174,22 +271,11 @@ The first command needs neither Docker nor MongoDB. The third checks every lab i
 | `internal/tui` | Bubble Tea terminal interface |
 | `internal/desktop` | Desktop app window, the calls its page makes to `core`, and its terminal |
 | `internal/core` | Lab list, online and offline mode, search, random labs, progress, the one-task rule and graded submissions |
-| `internal/catalog` | Questions stored in MongoDB and their saved copy |
+| `internal/catalog` | Questions from the question server, and their saved copy |
 | `internal/docker` | Local engine access, lab containers and checkers |
 | `internal/lab` | Shared exercise data, script preparation, categories and local files |
 | `internal/personal` | SQLite schema, profiles, timed submissions, notes and bookmarks |
 | `internal/generator` | Templates for random labs |
+| `server` | Question server, a separate Go module |
 
 `core` and the packages it uses never print, read the terminal or open a shell. They return data and errors, and `core.Task.Shell` returns the command that a front end runs in its own terminal. A test in `internal/core` enforces this.
-
-### Desktop app
-
-The desktop app isn't ready to use. It builds for Linux and Windows, but its window hasn't been tested and its design is being replaced. To work on it, use these commands. Linux needs the GTK 3 and WebKitGTK 4.1 development packages.
-
-```sh
-go build -tags desktop,production,webkit2_41 -o localops-app ./cmd/localops-app
-```
-
-```powershell
-go build -tags desktop,production -ldflags "-H windowsgui" -o localops-app.exe ./cmd/localops-app
-```

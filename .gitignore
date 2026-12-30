@@ -2,8 +2,10 @@
 /localops.exe
 /localops-app
 /localops-app.exe
+/LocalOps.app
 .env
 *.env
 *.test
 
 *.sqlite3*
+/dist
