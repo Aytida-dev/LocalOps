@@ -8,6 +8,7 @@
   <key>CFBundleIdentifier</key><string>app.localops.desktop</string>
   <key>CFBundleVersion</key><string>1.0.0</string>
   <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>CFBundleIconFile</key><string>localops</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>

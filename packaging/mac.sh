@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export MACOSX_DEPLOYMENT_TARGET=13.0
 cd "$(dirname "$0")/.."
 app=LocalOps.app/Contents
 rm -rf LocalOps.app

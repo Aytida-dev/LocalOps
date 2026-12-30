@@ -6,7 +6,7 @@ A terminal app and a desktop app for practicing Linux troubleshooting. Each lab 
 
 These steps are for the terminal app. For the window with buttons, follow steps 1 and 2, then [Desktop app](#desktop-app).
 
-LocalOps runs on Linux, Windows and Mac. It is tested on Linux. The Windows and Mac versions build, but nobody has tried them on a real machine yet.
+LocalOps runs on Linux, Windows and Mac. It is tested on Linux. On Windows and Mac the desktop app opens and loads the questions, but nobody has played a lab there yet.
 
 ### 1. Install the tools
 
@@ -75,7 +75,7 @@ Then build again as in step 3. Your history, notes and bookmarks are stored outs
 
 ## Desktop app
 
-The desktop app has the same labs, history and profiles as the terminal app, with a terminal built in. You can keep both open: a lab started in one shows up in the other. It is tested on Linux. The Windows version builds but hasn't been tried on a real machine, and the Mac version hasn't been built yet.
+The desktop app has the same labs, history and profiles as the terminal app, with a terminal built in. You can keep both open: a lab started in one shows up in the other. On a Mac it needs macOS 13 or newer.
 
 Finish steps 1 and 2 above, then build it.
 
