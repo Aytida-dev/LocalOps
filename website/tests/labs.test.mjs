@@ -27,3 +27,12 @@ test("incorrect fixes and unsupported commands do not pass",()=>{
   assert.match(execute(backup,state,"chmod 700 bin/backup && ./bin/backup"),/preview/);
   assert.ok(!backup.solved(state));
 });
+test("the backup lab needs mode 700, like the real check",()=>{
+  for(const [mode,want] of [["+x","-rwx--x--x"],["755","-rwxr-xr-x"],["u+x","-rwx------"],["0700","-rwx------"]]) {
+    const state={};
+    execute(labs[0],state,"chmod "+mode+" bin/backup");
+    execute(labs[0],state,"./bin/backup");
+    assert.equal(execute(labs[0],state,"ls -l bin/backup").split(" ")[0],want);
+    assert.equal(labs[0].solved(state),want==="-rwx------",mode);
+  }
+});

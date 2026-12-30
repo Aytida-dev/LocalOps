@@ -74,6 +74,6 @@ export default function Home() {
         <div>{faq.map(([q,a])=><Fold key={q} label={q}>{a}</Fold>)}</div>
       </section>
     </main>
-    <footer><Brand/><a href="#labs">Lab preview</a><a href="#install">Installation</a><a href={repo}>GitHub</a></footer>
+    <footer><Brand/><a href="#labs">Lab preview</a><a href="#install">Installation</a><a href={repo}>GitHub</a><a href="https://sadservers.com">Inspired by SadServers</a></footer>
   </div>;
 }

@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef, useId } from "react";
 import { flushSync } from "react-dom";
 import { Icon } from "./icons";
-import { repo } from "./site";
+import { repo, latest } from "./site";
 import { labs, execute } from "./labs.mjs";
 import { FORMS, move, pop, spring, shake, still } from "./motion";
 
@@ -220,21 +220,38 @@ function Preview({lab,close,next,pass}) {
 const platforms=[
   {
     name:"Linux",
-    description:"On Ubuntu or Debian, install the C toolchain, GTK 3 and WebKitGTK 4.1. On other distributions, use the equivalent development packages.",
-    commands:"sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev\ngo build -tags desktop,production,webkit2_41 -o localops-app ./cmd/localops-app\n./packaging/linux.sh\n./localops-app",
-    tip:"The script adds LocalOps to your app menu. Keep the project folder in place so the launcher can find the app.",
+    parts:[
+      {
+        title:"Ubuntu and Debian",
+        text:"For Ubuntu 22.04, Debian 12 or newer on a 64-bit Intel or AMD computer. After this, your normal system updates include LocalOps.",
+        commands:"sudo install -d /etc/apt/keyrings\nsudo wget -O /etc/apt/keyrings/localops.asc "+latest+"/download/localops.asc\necho \"deb [arch=amd64 signed-by=/etc/apt/keyrings/localops.asc] "+latest+"/download ./\" | sudo tee /etc/apt/sources.list.d/localops.list\nsudo apt update\nsudo apt install localops",
+      },
+      {
+        title:"Arch Linux",
+        text:"Download the .pkg.tar.zst file from the latest release, then run this in the same folder.",
+        commands:"sudo pacman -U ./localops-*-x86_64.pkg.tar.zst",
+        download:true,
+      },
+    ],
+    tip:"Open LocalOps from your app menu, or run localops in a terminal.",
   },
   {
     name:"macOS",
-    description:"Use macOS 13 or later. Install the Xcode command line tools with xcode-select --install if needed, then build the app.",
-    commands:"./packaging/mac.sh\nopen LocalOps.app",
-    tip:"Move LocalOps.app to your Applications folder to keep it handy. Lab gameplay has been tested on Linux only.",
+    parts:[{
+      title:"Install on macOS",
+      text:"For macOS 13 or newer, on Intel and Apple chips. Download the file ending in mac.zip, unpack it and move LocalOps to Applications.",
+      download:true,
+    }],
+    tip:"If your Mac blocks the app, open System Settings, Privacy & Security and choose Open Anyway. The labs have been tested on Linux only.",
   },
   {
     name:"Windows",
-    description:"Use PowerShell on Windows 10 or 11. Set Docker Desktop to Linux containers before starting a lab.",
-    commands:'go build -tags desktop,production -ldflags "-H windowsgui" -o localops-app.exe ./cmd/localops-app\n.\\localops-app.exe',
-    tip:"Open localops-app.exe to run it again. Lab gameplay has been tested on Linux only.",
+    parts:[{
+      title:"Install on Windows",
+      text:"For Windows 10 or 11. Download the file ending in windows_amd64.zip, unpack it and open localops-app.exe. On an ARM computer, choose windows_arm64.zip.",
+      download:true,
+    }],
+    tip:"If Windows warns you, choose More info, then Run anyway. The labs have been tested on Linux only.",
   },
 ];
 
@@ -267,19 +284,22 @@ export function Guide() {
     <div className="guide">
       <div className="setup">
         <h3>Before you start</h3>
-        <p>Install <a href="https://git-scm.com/downloads">Git</a>, <a href="https://go.dev/dl/">Go 1.27.5 or newer</a> and <a href="https://docs.docker.com/get-started/get-docker/">Docker</a> with Linux containers.</p>
-        <p>Start Docker and run <code>docker version</code>. Check that it lists both a client and a server.</p>
+        <p>Install <a href="https://docs.docker.com/get-started/get-docker/">Docker</a> and start it. On Windows, set it to Linux containers.</p>
+        <p>On Linux, run <code>sudo usermod -aG docker $USER</code>, then log out and log in again. This gives your user full control of the computer through Docker.</p>
         <h3>Your first lab</h3>
         <p>Choose a lab, select <b>Start lab</b> and accept the image download. Run <code>check</code> to test your fix, then select <b>Submit</b> to record the result.</p>
       </div>
       <div className="build">
-        <h3>Get the source</h3>
-        <p>Clone the <a href={repo}>LocalOps repository</a> from GitHub. If you already have a copy, open its folder and skip this step.</p>
-        <Commands text={"git clone "+repo+".git\ncd LocalOps"}/>
-        {platforms.map(({name,description,commands,tip},i)=><div key={name} hidden={platform!==i}>
-          <h3>Build and open on {name}</h3>
-          <p>{description}</p><Commands text={commands}/><p>{tip}</p>
+        {platforms.map(({name,parts,tip},i)=><div key={name} hidden={platform!==i}>
+          {parts.map(({title,text,commands,download})=><div className="part" key={title}>
+            <h3>{title}</h3>
+            <p>{text}</p>
+            {download && <a className="btn main" href={latest}><Icon name="download"/>Latest release</a>}
+            {commands && <Commands text={commands}/>}
+          </div>)}
+          <p>{tip}</p>
         </div>)}
+        <p>To build it yourself, follow the <a href={repo+"/blob/main/documentation/DEVELOPMENT.md"}>developer guide</a>.</p>
       </div>
     </div>
   </section>;

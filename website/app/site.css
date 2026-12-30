@@ -72,7 +72,8 @@ h3,.lab strong{font-size:clamp(1.5rem,2.1vw,1.85rem);letter-spacing:-.025em;line
 .guide .setup{background:var(--pc);color:var(--onpc)}
 .guide p{margin-top:14px;font-size:1.07rem;max-width:70ch}
 .guide a{text-decoration:underline;text-underline-offset:3px;font-weight:580}
-.setup h3:not(:first-child),.build h3:not(:first-child),.build>div:not(.commands){margin-top:32px}
+.setup h3:not(:first-child),.part+.part{margin-top:32px}
+.guide .btn{margin-top:16px;text-decoration:none;font-weight:600}
 code,pre,.terminal,.suggest{font:500 .94rem/1.55 Code,monospace}
 .commands{display:flex;gap:12px;align-items:flex-start;background:var(--term);color:var(--termtext);border-radius:22px;padding:20px;margin-top:15px}
 .commands pre{flex:1;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}

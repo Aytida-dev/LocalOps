@@ -16,7 +16,10 @@ export const labs = [
       }
       if (/^chmod (0?[0-7]{3}|u\+x|\+x) bin\/backup$/.test(c)) {
         const mode = c.split(" ")[1];
-        s.mode = mode.includes("x") ? "7"+(s.mode || "600").slice(1) : mode.slice(-3);
+        const now = [...(s.mode || "600")].map(Number);
+        if (mode === "+x") s.mode = now.map(n => n | 1).join("");
+        else if (mode === "u+x") s.mode = [now[0] | 1, now[1], now[2]].join("");
+        else s.mode = mode.slice(-3);
         return "";
       }
       if (c === "bin/backup") {
