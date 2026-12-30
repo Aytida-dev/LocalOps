@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocalOps</title>
+<link rel="stylesheet" href="vendor/xterm.css">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/xterm.js" defer></script>
+<script src="vendor/addon-fit.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>LocalOps</h1>
+  <nav id="tabs" aria-label="Lists"></nav>
+  <p id="problem" role="status"></p>
+  <button id="online" role="switch" aria-checked="false"><span class="track"></span><span id="online-text">Offline</span></button>
+</header>
+<main>
+  <section id="side" aria-label="Labs">
+    <div id="filters">
+      <input id="search" type="search" placeholder="Search labs" aria-label="Search labs" spellcheck="false">
+      <div class="pair">
+        <select id="category" aria-label="Category"></select>
+        <button id="random" class="plain">Random lab</button>
+      </div>
+    </div>
+    <ul id="rows"></ul>
+  </section>
+  <article id="lab">
+    <div id="about"></div>
+    <div id="bench" hidden>
+      <div id="screen"></div>
+      <button id="reopen" hidden>Open a new terminal</button>
+    </div>
+  </article>
+</main>
+</body>
+</html>
