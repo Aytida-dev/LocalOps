@@ -22,15 +22,37 @@ var assets embed.FS
 //go:embed icon.png
 var icon []byte
 
+const wide, tall, taskbar = 1280, 860, 64
+
+func fit(width, height int) (int, int) {
+	return min(wide, width), min(tall, height-taskbar)
+}
+
+func shrink(ctx context.Context) {
+	screens, err := window.ScreenGetAll(ctx)
+	if err != nil {
+		return
+	}
+	for _, s := range screens {
+		if width, height := fit(s.Size.Width, s.Size.Height); s.IsCurrent && (width < wide || height < tall) {
+			window.WindowSetSize(ctx, width, height)
+			window.WindowCenter(ctx)
+		}
+	}
+}
+
 func Run() error {
 	b := open(context.Background(), core.Root(), os.Getenv("LOCALOPS_USER"))
 	defer b.close()
 	settings := &options.App{
-		Title: "LocalOps", Width: 1280, Height: 860, MinWidth: 960, MinHeight: 640,
+		Title: "LocalOps", Width: wide, Height: tall, MinWidth: 960, MinHeight: 640,
 		BackgroundColour: options.NewRGB(231, 242, 252),
 		AssetServer:      &assetserver.Options{Assets: assets},
 		OnStartup: func(ctx context.Context) {
 			b.progress = func(line string) { window.EventsEmit(ctx, "install", line) }
+			if runtime.GOOS == "windows" {
+				shrink(ctx)
+			}
 		},
 		Linux: &linux.Options{Icon: icon, ProgramName: "LocalOps", WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand},
 		Bind:  []any{b},
