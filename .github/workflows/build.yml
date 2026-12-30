@@ -153,12 +153,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+          APT_KEY: ${{ secrets.APT_KEY }}
         run: |
           cd dist
           rm -f screen-*.png
+          ../packaging/apt/index.sh .
           sha256sum -- * > SHA256SUMS
           printf '%s\n' "$RELEASE_KEY" > "$RUNNER_TEMP/key.pem"
           openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/key.pem" -in SHA256SUMS -out SHA256SUMS.sig
           rm "$RUNNER_TEMP/key.pem"
           openssl pkeyutl -verify -rawin -pubin -inkey ../internal/update/release.pub -in SHA256SUMS -sigfile SHA256SUMS.sig
           gh release create "v$(cat ../VERSION)" --target "$GITHUB_SHA" --latest --generate-notes -- *
+      - name: Update the AUR package
+        env:
+          AUR_KEY: ${{ secrets.AUR_KEY }}
+        run: |
+          if [ -z "$AUR_KEY" ]; then
+            echo "::warning::AUR_KEY is not set, so the AUR package was not updated"
+            exit 0
+          fi
+          ./packaging/aur/publish.sh "$(cat VERSION)" dist/SHA256SUMS

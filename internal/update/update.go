@@ -61,7 +61,9 @@ func system() string {
 	case "linux":
 		for kind, owner := range map[string][]string{"deb/": {"dpkg-query", "-S"}, "arch/": {"pacman", "-Qqo"}} {
 			out, _ := exec.Command(owner[0], owner[1], Path).Output()
-			if name := strings.FieldsFunc(string(out), func(r rune) bool { return r == ':' || r == '\n' }); len(name) > 0 && name[0] == "localops" {
+			if name := strings.FieldsFunc(string(out), func(r rune) bool { return r == ':' || r == '\n' }); len(name) > 0 && name[0] == "localops-bin" {
+				return "aur"
+			} else if len(name) > 0 && name[0] == "localops" {
 				return kind + runtime.GOARCH
 			}
 		}
@@ -91,6 +93,15 @@ func command(system, link string) string {
 		return "wget " + link + " && sudo apt install ./" + file
 	case strings.HasPrefix(system, "arch/"):
 		return "curl -fLO " + link + " && sudo pacman -U ./" + file
+	}
+	return ""
+}
+
+func helper() string {
+	for _, name := range []string{"yay", "paru"} {
+		if _, err := exec.LookPath(name); err == nil {
+			return name + " -S localops-bin"
+		}
 	}
 	return ""
 }
@@ -129,6 +140,9 @@ func Check(ctx context.Context, terminal bool) (Offer, error) {
 		return Offer{}, nil
 	}
 	kind := system()
+	if kind == "aur" {
+		return Offer{Version: latest.Version, Link: "https://aur.archlinux.org/packages/localops-bin", Command: helper()}, nil
+	}
 	if link := latest.Files[kind]; safe.MatchString(link) {
 		return Offer{latest.Version, link, command(kind, link), able(kind, terminal), terminal}, nil
 	}

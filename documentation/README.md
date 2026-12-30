@@ -5,8 +5,8 @@ Choose a guide based on what you want to build.
 | Goal | Start here | What you get |
 | --- | --- | --- |
 | Add a question | [Add a question to MongoDB](ADD_QUESTIONS.md) | Four example files, how to test them and how to add them to Atlas |
-| Build a desktop or web GUI | [GUI integration](GUI_INTEGRATION.md) | A working Go example, UI actions, session handling and data boundaries |
-| Run the current application | [Project README](../README.md) | Linux and WSL setup and TUI controls |
+| Change the code or make a release | [Developer guide](DEVELOPMENT.md) | How to build and test both apps, run the question server and release a version |
+| Install and play | [Project README](../README.md) | Setup for each system and the keys |
 
 Run commands from the LocalOps root, the directory containing `go.mod`. The examples use Linux or a WSL 2 shell.
 

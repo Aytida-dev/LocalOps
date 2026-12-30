@@ -11,7 +11,7 @@ if [ "${1:-}" = remove ]; then
   exit
 fi
 if [ ! -x "$root/localops-app" ]; then
-  echo "Build localops-app first. The README has the steps." >&2
+  echo "Build localops-app first. documentation/DEVELOPMENT.md has the steps." >&2
   exit 1
 fi
 

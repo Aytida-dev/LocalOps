@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -77,4 +80,37 @@ func TestCommand(t *testing.T) {
 			t.Error(kind, got)
 		}
 	}
+}
+
+func TestArch(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("pacman is only on Linux")
+	}
+	version, server := Version, Server
+	defer func() { Version, Server = version, server }()
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"version":"2.0.0","page":"https://example.com/2","files":{"arch/%s":"https://example.com/localops-2.0.0.pkg.tar.zst"}}`, runtime.GOARCH)
+	}))
+	defer s.Close()
+	Version, Server = "1.0.0", s.URL
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	program := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\necho "+text+"\n"), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(link, command string) {
+		t.Helper()
+		offer, err := Check(t.Context(), true)
+		if err != nil || offer.Link != link || offer.Command != command || offer.Auto {
+			t.Error(offer, err)
+		}
+	}
+	program("pacman", "localops")
+	check("https://example.com/localops-2.0.0.pkg.tar.zst", "curl -fLO https://example.com/localops-2.0.0.pkg.tar.zst && sudo pacman -U ./localops-2.0.0.pkg.tar.zst")
+	program("pacman", "localops-bin")
+	check("https://aur.archlinux.org/packages/localops-bin", "")
+	program("paru", "")
+	check("https://aur.archlinux.org/packages/localops-bin", "paru -S localops-bin")
 }
