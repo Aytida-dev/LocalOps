@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-export VERSION="${VERSION:-v0.0.0}"
+export VERSION="${VERSION:-$(cat VERSION)}"
 VERSION=${VERSION#v}
 rm -rf dist
 mkdir dist

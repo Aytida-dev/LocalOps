@@ -2,8 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
+    branches: [main, release]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -21,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('v0.0.{0}', github.run_number) }}
+  VERSION: ${{ github.ref != 'refs/heads/release' && format('v0.0.{0}', github.run_number) || '' }}
 
 jobs:
   test:
@@ -29,6 +28,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - name: Check that this version is new
+        if: github.ref == 'refs/heads/release'
+        run: |
+          version=$(cat VERSION)
+          echo "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "::error file=VERSION::VERSION must look like 1.2.3"; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version"; then
+            echo "::error file=VERSION::$version is already released. Raise the number in VERSION"
+            exit 1
+          fi
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -42,7 +50,7 @@ jobs:
 
   linux:
     needs: test
-    if: github.ref_type == 'tag' || inputs.system == 'all' || inputs.system == 'linux'
+    if: github.ref == 'refs/heads/release' || inputs.system == 'all' || inputs.system == 'linux'
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     env:
@@ -65,7 +73,7 @@ jobs:
 
   windows:
     needs: test
-    if: github.ref_type == 'tag' || inputs.system == 'all' || inputs.system == 'windows'
+    if: github.ref == 'refs/heads/release' || inputs.system == 'all' || inputs.system == 'windows'
     runs-on: windows-2025
     timeout-minutes: 30
     defaults:
@@ -101,7 +109,7 @@ jobs:
 
   mac:
     needs: test
-    if: github.ref_type == 'tag' || inputs.system == 'all' || inputs.system == 'mac'
+    if: github.ref == 'refs/heads/release' || inputs.system == 'all' || inputs.system == 'mac'
     runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
@@ -128,8 +136,9 @@ jobs:
 
   release:
     needs: [linux, windows, mac]
-    if: github.ref_type == 'tag'
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
+    environment: release
     timeout-minutes: 10
     permissions:
       contents: write
@@ -139,7 +148,7 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Make a draft release
+      - name: Sign and publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -152,4 +161,4 @@ jobs:
           openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/key.pem" -in SHA256SUMS -out SHA256SUMS.sig
           rm "$RUNNER_TEMP/key.pem"
           openssl pkeyutl -verify -rawin -pubin -inkey ../internal/update/release.pub -in SHA256SUMS -sigfile SHA256SUMS.sig
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes -- *
+          gh release create "v$(cat ../VERSION)" --target "$GITHUB_SHA" --latest --generate-notes -- *

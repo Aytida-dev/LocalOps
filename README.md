@@ -243,7 +243,7 @@ An installed copy asks the question server for the newest version when it goes o
 
 If it can't install, for example because your user can't change the folder, the same button gives you the download, or an install command on Debian, Ubuntu and Arch.
 
-Every release has a list of checksums, `SHA256SUMS`, signed with a private key. The app has the public key in `internal/update/release.pub` and installs only a file that is on a signed list, has the right checksum and is newer than itself. The private key is the `RELEASE_KEY` secret on GitHub. **Keep a second copy of it somewhere safe.** Without it, installed copies refuse every later update, and people have to download the new version by hand.
+Every release has a list of checksums, `SHA256SUMS`, signed with a private key. The app has the public key in `internal/update/release.pub` and installs only a file that is on a signed list, has the right checksum and is newer than itself. The private key is the `RELEASE_KEY` secret of the `release` environment on GitHub, so a run can only use it after an approval. **Keep a second copy of it somewhere safe.** Without it, installed copies refuse every later update, and people have to download the new version by hand.
 
 The server's answer, `/api/latest`, comes from the newest published release on GitHub, so a draft is never offered. It can take five minutes to show up. If you rename a package, change `packages` in `server/api/latest.go` too.
 
@@ -251,14 +251,21 @@ An installed copy keeps its labs and history in `~/.local/state/localops` and ge
 
 The Windows and Mac files are not signed, so the first launch shows a warning. On Windows choose **More info**, then **Run anyway**. On Mac open **System Settings**, **Privacy & Security**, then **Open Anyway**.
 
-Every push to `main` and every pull request runs the tests on Linux. To build all the packages without releasing them, open **Actions**, **Build**, **Run workflow**. While the repository is private, pick one system there if you can, because Mac minutes use up the free allowance 10 times faster. To release, push a tag:
+Every push to `main` and every pull request runs the tests on Linux. To build all the packages without releasing them, open **Actions**, **Build**, **Run workflow**. You can pick one system there.
+
+### Release a version
+
+1. Raise the number in `VERSION` and push it to `main` with your other changes.
+2. Send `main` to the `release` branch:
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+git push origin main:release
 ```
 
-That makes a signed draft release with every file attached. Check it on GitHub, then publish it. Don't replace a file in it, because the app would refuse it.
+3. GitHub runs the tests, builds every package and then waits. Open the run under **Actions**. You can download the packages at the bottom of the page and try them first.
+4. Press **Review deployments**, choose `release` and approve it. One approval is enough, from `Aytida-dev` or `somewhereMaDan`.
+
+After the approval it signs the files, creates the tag and publishes the release. Installed copies offer it within about five minutes. Reject the run, or leave it, and nothing is published. A newer push to `release` replaces a run that is still waiting. Don't replace a file in a published release, because the app would refuse it.
 
 `packaging/aur/PKGBUILD` is the recipe for the AUR. It downloads the `.deb` from the release, so it needs a public repository. For each release, change `pkgver`, run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`, then push both files to the AUR.
 
