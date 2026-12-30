@@ -9,6 +9,7 @@ import (
 	lg "charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"localops/internal/core"
 	"localops/internal/lab"
 )
 
@@ -45,7 +46,7 @@ func spread(left, right string, width int) string {
 	return left + strings.Repeat(" ", free-lg.Width(left)) + right
 }
 
-func (m *model) details(r row, w int) []string {
+func (m *model) details(r core.Row, w int) []string {
 	w = max(w, 10)
 	var lines []string
 	block := func(title, body string) {
@@ -72,21 +73,21 @@ func (m *model) details(r row, w int) []string {
 		meta += "  /  RUNNING"
 	}
 	lines = append(lines, muted.Render(ansi.Truncate(clean(meta), w, "…")))
-	if r.note.ID != 0 {
-		block(fmt.Sprintf("NOTE #%d   %s", r.note.ID, r.note.Updated.Format("02 Jan 2006 15:04")), r.note.Body)
+	if r.Note.ID != 0 {
+		block(fmt.Sprintf("NOTE #%d   %s", r.Note.ID, r.Note.Updated.Format("02 Jan 2006 15:04")), r.Note.Body)
 	}
 	if m.tab == history {
 		status := "FAIL"
-		if r.attempt.Passed {
+		if r.Attempt.Passed {
 			status = "PASS"
 		}
-		block(status+"   /   "+r.attempt.Elapsed.String(), fmt.Sprintf("%s  •  Session %d", r.attempt.Submitted.Format("02 Jan 2006 15:04:05 -0700"), r.attempt.Session))
+		block(status+"   /   "+r.Attempt.Elapsed.String(), fmt.Sprintf("%s  •  Session %d", r.Attempt.Submitted.Format("02 Jan 2006 15:04:05 -0700"), r.Attempt.Session))
 	}
 	block("OBJECTIVE", r.Exercise.Task)
 	if m.tab != history {
 		count := 0
 		latest := ""
-		for _, a := range m.attempts {
+		for _, a := range m.Attempts {
 			if a.Lab != r.Key {
 				continue
 			}
@@ -104,7 +105,7 @@ func (m *model) details(r row, w int) []string {
 		}
 	}
 	if m.tab != notes {
-		for _, n := range m.entries {
+		for _, n := range m.Notes {
 			if n.Lab == r.Key {
 				block(fmt.Sprintf("NOTE #%d", n.ID), n.Body)
 			}
@@ -138,10 +139,10 @@ func (m *model) listPane(w, h int) string {
 				cursor = "› "
 			}
 			star, pass := " ", " "
-			if m.marks[r.Key].Saved {
+			if m.Marks[r.Key].Saved {
 				star = "★"
 			}
-			if m.marks[r.Key].Passed {
+			if m.Marks[r.Key].Passed {
 				pass = "✓"
 			}
 			code := "   "
@@ -156,17 +157,17 @@ func (m *model) listPane(w, h int) string {
 			switch m.tab {
 			case history:
 				if inner >= 47 {
-					label = r.attempt.Submitted.Format("02 Jan 15:04") + "  " + r.Slug
+					label = r.Attempt.Submitted.Format("02 Jan 15:04") + "  " + r.Slug
 				} else {
 					label = r.Slug
 				}
-				right = "FAIL " + r.attempt.Elapsed.String()
-				if r.attempt.Passed {
-					right = "PASS " + r.attempt.Elapsed.String()
+				right = "FAIL " + r.Attempt.Elapsed.String()
+				if r.Attempt.Passed {
+					right = "PASS " + r.Attempt.Elapsed.String()
 				}
 			case notes:
-				label = r.Slug + " · " + strings.Join(strings.Fields(clean(r.note.Body)), " ")
-				right = fmt.Sprintf("#%d", r.note.ID)
+				label = r.Slug + " · " + strings.Join(strings.Fields(clean(r.Note.Body)), " ")
+				right = fmt.Sprintf("#%d", r.Note.ID)
 			}
 			if i == m.index {
 				lines = append(lines, selected.Render(spread(cursor+star+pass+" "+label, right, inner)))

@@ -1,12 +1,15 @@
 package docker
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -18,6 +21,7 @@ func Exec(ctx context.Context, seconds int, input string, args ...string) (strin
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "docker", args...)
+	hide(cmd)
 	cmd.Stdin = strings.NewReader(input)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -31,18 +35,66 @@ func Exec(ctx context.Context, seconds int, input string, args ...string) (strin
 	return string(out), nil
 }
 
-func CheckEngine(ctx context.Context) error {
+func Locate() {
+	if _, err := exec.LookPath("docker"); err == nil {
+		return
+	}
+	home, _ := os.UserHomeDir()
+	for _, dir := range []string{"/usr/local/bin", "/opt/homebrew/bin", filepath.Join(home, ".docker", "bin"), "/Applications/Docker.app/Contents/Resources/bin"} {
+		if _, err := os.Stat(filepath.Join(dir, "docker")); err == nil {
+			os.Setenv("PATH", os.Getenv("PATH")+string(os.PathListSeparator)+dir)
+			return
+		}
+	}
+}
+
+func Run(ctx context.Context, command []string, line func(string)) error {
+	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
+	hide(cmd)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	cmd.Stderr = cmd.Stdout
+	if err = cmd.Start(); err != nil {
+		return err
+	}
+	var last string
+	for scan := bufio.NewScanner(out); scan.Scan(); {
+		if text := strings.TrimSpace(scan.Text()); text != "" {
+			last = text
+			line(text)
+		}
+	}
+	io.Copy(io.Discard, out)
+	if err = cmd.Wait(); err != nil {
+		return fmt.Errorf("%w %s", err, last)
+	}
+	return nil
+}
+
+func Endpoint(ctx context.Context) (string, error) {
 	endpoint := os.Getenv("DOCKER_HOST")
 	if endpoint == "" || os.Getenv("DOCKER_CONTEXT") != "" {
 		s, err := Exec(ctx, 10, "", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
 		if err != nil {
-			return err
+			return "", err
 		}
 		endpoint = strings.TrimSpace(s)
 	}
-	if !strings.HasPrefix(endpoint, "unix://") {
-		return errors.New("select a local Docker Unix socket in Linux or WSL")
+	if !strings.HasPrefix(endpoint, "unix://") && !strings.HasPrefix(endpoint, "npipe://") {
+		return "", errors.New("Docker is set to a remote machine. Labs need Docker on this computer")
 	}
-	_, err := Exec(ctx, 15, "", "version", "--format", "{{.Server.Version}}")
+	return endpoint, nil
+}
+
+func CheckEngine(ctx context.Context) error {
+	if _, err := Endpoint(ctx); err != nil {
+		return err
+	}
+	system, err := Exec(ctx, 15, "", "version", "--format", "{{.Server.Os}}")
+	if err == nil && strings.TrimSpace(system) != "linux" {
+		return errors.New("Docker is set to Windows containers. Switch Docker Desktop to Linux containers")
+	}
 	return err
 }

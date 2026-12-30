@@ -76,8 +76,38 @@ type connected struct {
 	asked bool
 }
 
+type synced struct {
+	changed bool
+	running map[string]string
+	err     error
+}
+
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(m.action("initial", core.Question{}), m.connect(false))
+	return tea.Batch(m.action("initial", core.Question{}), m.connect(false), m.sync())
+}
+
+func (m *model) sync() tea.Cmd {
+	ctx, app := m.ctx, m.app
+	return tea.Tick(time.Second, func(time.Time) tea.Msg {
+		var s synced
+		if s.changed, s.err = app.Sync(ctx); s.changed {
+			s.running, _ = app.Running(ctx)
+		}
+		return s
+	})
+}
+
+func (m *model) observe(running map[string]string) {
+	prev := m.active()
+	id := m.running[prev.Key]
+	m.running = running
+	if id == "" || running[prev.Key] == id {
+		return
+	}
+	if m.confirm == "stop" {
+		m.confirm = ""
+	}
+	m.notice = "Task closed • " + prev.Slug
 }
 
 func (m *model) connect(asked bool) tea.Cmd {
@@ -131,10 +161,8 @@ func (m *model) action(action string, q core.Question) tea.Cmd {
 				break
 			}
 			r.q, r.passed = graded.Question, graded.Passed
-			if r.passed {
-				if err := app.Discard(ctx, task); err != nil {
-					r.hint = "PASS saved. Close failed: " + err.Error()
-				}
+			if graded.Leftover != nil {
+				r.hint = "PASS saved. Close failed: " + graded.Leftover.Error()
 			}
 		case "stop":
 			r.err = app.Discard(ctx, task)
@@ -182,6 +210,10 @@ func (m *model) finish(r result) {
 		m.pending, m.setup, m.confirm = r.q, setup.Command, "setup"
 		return
 	}
+	if r.action == "stop" && errors.Is(r.err, core.ErrNotRunning) {
+		m.notice = "Task closed • " + r.q.Slug
+		return
+	}
 	if r.err != nil {
 		if r.action == "refresh" {
 			m.notice = "Docker unavailable • You can browse but not start labs"
@@ -226,7 +258,7 @@ func (m *model) finish(r result) {
 		status = "FAIL"
 	}
 	m.notice = fmt.Sprintf("%s  %s  •  saved to History", status, r.q.Slug)
-	for _, a := range m.attempts {
+	for _, a := range m.Attempts {
 		if a.Lab == r.q.Key {
 			m.notice += "  •  " + a.Elapsed.String()
 			break
@@ -299,16 +331,20 @@ ENV=/tmp/.tools/tui-env exec sh -i`, pauseStatus)
 		}
 		m.watched = ""
 		if v.err == nil && m.busy == "" {
-			prev := m.active()
-			m.running = v.running
-			if m.running[prev.Key] != v.id {
-				if m.confirm == "stop" {
-					m.confirm = ""
-				}
-				m.notice = "Task closed • " + prev.Slug
-			}
+			m.observe(v.running)
 		}
 		return m, m.watch()
+	case synced:
+		if v.changed {
+			m.stale = true
+			if v.err != nil {
+				m.notice = v.err.Error()
+			}
+			if v.running != nil && m.busy == "" {
+				m.observe(v.running)
+			}
+		}
+		return m, tea.Batch(m.watch(), m.sync())
 	case tea.KeyPressMsg:
 		if v.String() == "ctrl+c" || ((m.width < 48 || m.height < 14) && v.String() == "q") {
 			return m, tea.Quit
@@ -325,7 +361,7 @@ ENV=/tmp/.tools/tui-env exec sh -i`, pauseStatus)
 				r := m.rows[m.index]
 				var id int64
 				if m.mode == "edit" {
-					id = r.note.ID
+					id = r.Note.ID
 				}
 				saved, err := m.app.Profile.SaveNote(m.ctx, r.Key, id, m.input.Value())
 				if err != nil {
@@ -337,7 +373,7 @@ ENV=/tmp/.tools/tui-env exec sh -i`, pauseStatus)
 					m.notice = err.Error()
 				} else if m.tab == notes {
 					for i, row := range m.rows {
-						if row.note.ID == saved {
+						if row.Note.ID == saved {
 							m.index = i
 							break
 						}
@@ -406,7 +442,7 @@ func (m *model) key(k string) tea.Cmd {
 		}
 		if action == "delete" {
 			r := m.rows[m.index]
-			if err := m.app.Profile.RemoveNote(m.ctx, r.note.ID); err != nil {
+			if err := m.app.Profile.RemoveNote(m.ctx, r.Note.ID); err != nil {
 				m.notice = err.Error()
 			} else if err = m.refresh(); err != nil {
 				m.notice = err.Error()
@@ -554,7 +590,7 @@ func (m *model) key(k string) tea.Cmd {
 		m.scroll = 0
 		m.solution, m.hint = k == "v" && !m.solution, k == "h" && !m.hint
 	case "b":
-		add := !m.marks[r.Key].Saved
+		add := !m.Marks[r.Key].Saved
 		if err := m.app.Profile.Bookmark(m.ctx, r.Key, add); err != nil {
 			m.notice = err.Error()
 			return nil
@@ -577,7 +613,7 @@ func (m *model) key(k string) tea.Cmd {
 		m.input.Reset()
 		if k == "e" {
 			m.mode = "edit"
-			m.input.SetValue(r.note.Body)
+			m.input.SetValue(r.Note.Body)
 			m.input.CursorEnd()
 		}
 		return m.input.Focus()

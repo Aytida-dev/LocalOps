@@ -74,14 +74,11 @@ func TestSessionLifecycle(t *testing.T) {
 	if r, err := second.Submit(ctx, copied); err != nil || r.Passed {
 		t.Fatal(r, err)
 	}
-	for _, step := range []struct {
-		app  *App
-		task Task
-	}{{first, task}, {second, copied}} {
-		if err = step.app.Discard(ctx, step.task); err != nil {
-			t.Fatal(err)
-		}
-		if running, err := step.app.Running(ctx); err != nil || len(running) != 0 {
+	if err = second.Discard(ctx, copied); err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range []*App{first, second} {
+		if running, err := app.Running(ctx); err != nil || len(running) != 0 {
 			t.Fatal("lab still running", running, err)
 		}
 	}

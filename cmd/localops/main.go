@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 
 	"golang.org/x/term"
@@ -32,15 +31,7 @@ func run(ctx context.Context) error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return errors.New("open LocalOps in an interactive terminal")
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	root := filepath.Dir(exe)
-	if _, err := os.Stat(filepath.Join(root, "labs")); os.IsNotExist(err) {
-		root = "."
-	}
-	app, err := core.New(root)
+	app, err := core.New(core.Root())
 	if err != nil {
 		return err
 	}

@@ -28,7 +28,13 @@ func Save(path string, docs []Document, at time.Time) error {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	for range 5 {
+		if err = os.Rename(f.Name(), path); err == nil {
+			return nil
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return err
 }
 
 func Read(path string) ([]Document, time.Time, error) {

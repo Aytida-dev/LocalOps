@@ -40,6 +40,7 @@ type Result struct {
 	Output    string
 	Submitted time.Time
 	Elapsed   time.Duration
+	Leftover  error
 }
 
 func (t Task) Shell(command ...string) []string {
@@ -53,7 +54,31 @@ func (a *App) owner() docker.Owner {
 func (a *App) Ready(ctx context.Context) error { return docker.CheckEngine(ctx) }
 
 func (a *App) Running(ctx context.Context) (map[string]string, error) {
-	return a.owner().Sessions(ctx)
+	ready, _, err := a.sessions(ctx)
+	return ready, err
+}
+
+func (a *App) sessions(ctx context.Context) (ready, unfinished map[string]string, err error) {
+	unfinished, err = a.owner().Sessions(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	open, err := a.Profile.OpenLabs(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	ready = map[string]string{}
+	for key, id := range unfinished {
+		if open[id] {
+			ready[key] = id
+			delete(unfinished, key)
+		}
+	}
+	return ready, unfinished, nil
+}
+
+func (a *App) Terminal(ctx context.Context, t Task, cols, rows uint) (*docker.Shell, error) {
+	return docker.OpenShell(ctx, t.ID, cols, rows)
 }
 
 func (a *App) Active(ctx context.Context, q Question) (Task, error) {
@@ -86,27 +111,44 @@ func (a *App) installed(ctx context.Context, q Question) error {
 	return SetupError{image, command}
 }
 
-func (a *App) Start(ctx context.Context, q Question) (Task, error) {
+func (a *App) resume(ctx context.Context, q Question) (Task, error) {
 	t, err := a.Active(ctx, q)
 	var other ActiveError
 	if errors.As(err, &other) {
 		return t, other
 	}
+	return t, err
+}
+
+func (a *App) Start(ctx context.Context, q Question) (Task, error) {
+	t, err := a.resume(ctx, q)
 	if !errors.Is(err, ErrNotRunning) {
 		return t, err
 	}
+	lock, err := a.hold()
+	if err != nil {
+		return t, err
+	}
+	defer lock.Close()
+	if t, err = a.resume(ctx, q); !errors.Is(err, ErrNotRunning) {
+		return t, err
+	}
 	t.Resumed = false
+	_, unfinished, err := a.sessions(ctx)
+	if err != nil {
+		return t, err
+	}
+	for _, id := range unfinished {
+		if err = docker.Remove(id); err != nil {
+			return t, err
+		}
+	}
 	if t.Question, err = a.latest(ctx, q); err != nil {
 		return t, err
 	}
 	if err = a.installed(ctx, t.Question); err != nil {
 		return t, err
 	}
-	lock, err := a.reserve(ctx)
-	if err != nil {
-		return t, err
-	}
-	defer lock.Close()
 	if t.ID, err = a.owner().Launch(ctx, q.Key, t.Question.Exercise); err != nil {
 		return t, err
 	}
@@ -117,6 +159,11 @@ func (a *App) Start(ctx context.Context, q Question) (Task, error) {
 }
 
 func (a *App) Submit(ctx context.Context, t Task) (Result, error) {
+	lock, err := a.hold()
+	if err != nil {
+		return Result{}, err
+	}
+	defer lock.Close()
 	now, err := a.Active(ctx, t.Question)
 	if err != nil && !errors.Is(err, ErrNotRunning) {
 		return Result{}, err
@@ -130,10 +177,21 @@ func (a *App) Submit(ctx context.Context, t Task) (Result, error) {
 	if now.Question, err = a.latest(ctx, t.Question); err != nil {
 		return Result{}, err
 	}
-	return a.Grade(ctx, now)
+	r, err := a.grade(ctx, now)
+	if err == nil && r.Passed {
+		r.Leftover = a.end(now.ID)
+	}
+	return r, err
 }
 
-func (a *App) Grade(ctx context.Context, t Task) (Result, error) {
+func (a *App) end(id string) error {
+	if err := docker.Remove(id); err != nil {
+		return err
+	}
+	return a.Profile.EndLab(context.Background(), id)
+}
+
+func (a *App) grade(ctx context.Context, t Task) (Result, error) {
 	r := Result{Question: t.Question, Submitted: time.Now()}
 	var err error
 	if r.Passed, r.Output, err = docker.Check(ctx, t.ID, t.Question.Exercise, false); err != nil {
@@ -146,6 +204,11 @@ func (a *App) Grade(ctx context.Context, t Task) (Result, error) {
 }
 
 func (a *App) Discard(ctx context.Context, t Task) error {
+	lock, err := a.hold()
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	now, err := a.Active(ctx, t.Question)
 	if errors.Is(err, ErrNotRunning) {
 		return ErrNotRunning
@@ -156,8 +219,5 @@ func (a *App) Discard(ctx context.Context, t Task) error {
 	if t.ID != "" && t.ID != now.ID {
 		return ErrSessionChanged
 	}
-	if err = docker.Remove(now.ID); err != nil {
-		return err
-	}
-	return a.Profile.EndLab(context.Background(), now.ID)
+	return a.end(now.ID)
 }

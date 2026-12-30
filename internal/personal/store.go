@@ -11,6 +11,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -53,8 +54,7 @@ func Open(ctx context.Context, name string) (*Store, error) {
 	if err = file.Close(); err != nil {
 		return nil, err
 	}
-	uri := url.URL{Scheme: "file", Path: path, RawQuery: "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate"}
-	db, err := sql.Open("sqlite", uri.String())
+	db, err := sql.Open("sqlite", address(path))
 	if err != nil {
 		return nil, err
 	}
@@ -74,6 +74,21 @@ func Open(ctx context.Context, name string) (*Store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+func address(path string) string {
+	path = strings.ReplaceAll(path, string(filepath.Separator), "/")
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	uri := url.URL{Scheme: "file", Path: path, RawQuery: "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate"}
+	return uri.String()
+}
+
+func (s *Store) Version(ctx context.Context) (int64, error) {
+	var version int64
+	err := s.QueryRowContext(ctx, "PRAGMA data_version").Scan(&version)
+	return version, err
 }
 
 func (s *Store) initialize(ctx context.Context, dir string) error {
@@ -96,6 +111,7 @@ func (s *Store) initialize(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
+	account.Username = account.Username[strings.LastIndex(account.Username, `\`)+1:]
 	if account.Username == "" {
 		return errors.New("cannot determine current username")
 	}
@@ -210,6 +226,23 @@ func (s *Store) BeginLab(ctx context.Context, id, key, mode string, started time
 	_, err := s.ExecContext(ctx, `INSERT INTO sessions(user_id,lab,container_id,started_ms,mode)
  VALUES(?,?,?,?,?)`, s.ID, key, id, started.UnixMilli(), mode)
 	return err
+}
+
+func (s *Store) OpenLabs(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.QueryContext(ctx, "SELECT container_id FROM sessions WHERE user_id=? AND ended_ms IS NULL", s.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	open := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		open[id] = true
+	}
+	return open, rows.Err()
 }
 
 func (s *Store) EndLab(ctx context.Context, id string) error {

@@ -5,12 +5,14 @@ import (
 	"errors"
 	"maps"
 	"math/rand/v2"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
 	"localops/internal/catalog"
+	"localops/internal/docker"
 	"localops/internal/generator"
 	"localops/internal/lab"
 	"localops/internal/personal"
@@ -35,7 +37,23 @@ type Category struct {
 	Total, Passed int
 }
 
+func Root() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return "."
+	}
+	dir := filepath.Dir(exe)
+	for range 4 {
+		if info, err := os.Stat(filepath.Join(dir, "labs")); err == nil && info.IsDir() {
+			return dir
+		}
+		dir = filepath.Dir(dir)
+	}
+	return "."
+}
+
 func New(root string) (*App, error) {
+	docker.Locate()
 	catalog.EnvFile = filepath.Join(root, ".env")
 	labs, err := lab.Load(filepath.Join(root, "labs"))
 	if err != nil {
@@ -66,6 +84,8 @@ func local(key string, exercise lab.Exercise) Question {
 }
 
 func (a *App) Local() []Question {
+	a.library.mu.Lock()
+	defer a.library.mu.Unlock()
 	var list []Question
 	for _, key := range slices.Sorted(maps.Keys(a.Labs)) {
 		list = append(list, local(key, a.Labs[key]))
@@ -98,9 +118,11 @@ func (a *App) Generate(category string) (Question, error) {
 	if err != nil {
 		return Question{}, err
 	}
-	if err = generator.Save(filepath.Join(a.Root, "labs"), key, exercise); err != nil {
+	if err = generator.Save(a.labsDir(), key, exercise); err != nil {
 		return Question{}, err
 	}
+	a.library.mu.Lock()
+	defer a.library.mu.Unlock()
 	a.Labs[key] = exercise
 	return local(key, exercise), nil
 }

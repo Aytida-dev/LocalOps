@@ -85,13 +85,13 @@ func TestOfflineNavigation(t *testing.T) {
 	m.input.SetValue("Find writer")
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m.key("4")
-	if len(m.rows) != 1 || m.rows[0].note.Body != "Find writer" {
+	if len(m.rows) != 1 || m.rows[0].Note.Body != "Find writer" {
 		t.Fatal("note missing")
 	}
 	m.key("e")
 	m.input.SetValue("Recheck after stopping")
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if len(m.rows) != 1 || m.rows[0].note.Body != "Recheck after stopping" {
+	if len(m.rows) != 1 || m.rows[0].Note.Body != "Recheck after stopping" {
 		t.Fatal("edit")
 	}
 	m.key("x")
@@ -452,5 +452,44 @@ func TestNewQuestionsKeepPlace(t *testing.T) {
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.stale || m.rows[m.index].Exercise.Title != "Loud telemetry" || !strings.Contains(m.notice, "Note saved for noisy-telemetry") {
 		t.Fatal(m.notice, m.rows[m.index].Exercise.Title)
+	}
+}
+
+func TestOtherWindow(t *testing.T) {
+	m := testModel(t)
+	m.running = map[string]string{}
+	key := m.rows[2].Key
+	if err := m.app.Profile.Bookmark(t.Context(), key, true); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(synced{})
+	if m.Marks[key].Saved {
+		t.Fatal("reloaded without a change")
+	}
+	m.Update(synced{changed: true, running: map[string]string{key: "one"}})
+	if !m.Marks[key].Saved || m.active().Key != key || m.watched != "one" || m.notice != "" {
+		t.Fatal("missed a lab opened in another window", m.running, m.notice)
+	}
+	slug := m.active().Slug
+	m.confirm = "stop"
+	m.Update(synced{changed: true, running: map[string]string{}})
+	if m.active().Key != "" || m.confirm != "" || m.notice != "Task closed • "+slug {
+		t.Fatal("missed a lab closed in another window", m.notice)
+	}
+	m.notice = ""
+	m.Update(taskStatus{id: "one", running: map[string]string{}})
+	if m.notice != "" {
+		t.Fatal("reported the same close twice", m.notice)
+	}
+	q := m.rows[2].Question
+	m.busy = "stop"
+	m.finish(result{action: "stop", q: q, err: core.ErrNotRunning, running: map[string]string{}})
+	if m.notice != "Task closed • "+q.Slug || m.busy != "" {
+		t.Fatal(m.notice)
+	}
+	m.busy = "check"
+	m.Update(synced{changed: true, running: map[string]string{key: "two"}})
+	if m.running[key] != "" {
+		t.Fatal("replaced the running lab during a submit")
 	}
 }

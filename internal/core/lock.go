@@ -1,34 +1,23 @@
 package core
 
 import (
-	"context"
 	"errors"
-	"os"
 	"path/filepath"
-	"syscall"
+
+	"github.com/gofrs/flock"
 )
 
-func (a *App) reserve(ctx context.Context) (*os.File, error) {
+var ErrBusy = errors.New("another LocalOps window is starting, submitting or closing a lab. Try again in a moment")
+
+func (a *App) hold() (*flock.Flock, error) {
 	path := filepath.Join(filepath.Dir(a.Profile.Path), ".task-"+a.Profile.Owner+".lock")
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	lock := flock.New(path, flock.SetPermissions(0600))
+	held, err := lock.TryLock()
 	if err != nil {
 		return nil, err
 	}
-	if err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		file.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, errors.New("a task is starting or running for this profile")
-		}
-		return nil, err
+	if !held {
+		return nil, ErrBusy
 	}
-	active, err := a.Running(ctx)
-	if err != nil {
-		file.Close()
-		return nil, err
-	}
-	for key := range active {
-		file.Close()
-		return nil, ActiveError{key}
-	}
-	return file, nil
+	return lock, nil
 }

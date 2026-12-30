@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -15,6 +16,7 @@ type library struct {
 	mu     sync.Mutex
 	docs   []catalog.Document
 	saved  time.Time
+	stamp  string
 	online bool
 	cancel context.CancelFunc
 }
@@ -85,6 +87,15 @@ func (a *App) latest(ctx context.Context, q Question) (Question, error) {
 	}
 	if err != nil {
 		return q, err
+	}
+	l := &a.library
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.docs = slices.Clone(l.docs)
+	for i := range l.docs {
+		if l.docs[i].ID == d.ID {
+			l.docs[i] = d
+		}
 	}
 	return stored(d), nil
 }

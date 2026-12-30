@@ -9,26 +9,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"localops/internal/core"
-	"localops/internal/lab"
-	"localops/internal/personal"
 )
 
 var tabs = []string{"Labs", "Bookmarks", "History", "Notes"}
 
 const (
-	browse = iota
-	bookmarks
-	history
-	notes
+	browse  = int(core.Browse)
+	history = int(core.History)
+	notes   = int(core.Notes)
 )
 
-type row struct {
-	core.Question
-	attempt personal.Attempt
-	note    personal.Entry
-}
-
 type model struct {
+	core.Activity
 	categories                         []core.Category
 	category                           string
 	picker                             int
@@ -36,10 +28,7 @@ type model struct {
 	app                                *core.App
 	questions                          map[string]core.Question
 	order                              []string
-	marks                              map[string]personal.Mark
-	attempts                           []personal.Attempt
-	entries                            []personal.Entry
-	rows                               []row
+	rows                               []core.Row
 	running                            map[string]string
 	pending                            core.Question
 	setup                              []string
@@ -84,7 +73,7 @@ func (m *model) reload() error {
 	if err := m.refresh(); err != nil || key == "" {
 		return err
 	}
-	same := func(r row) bool { return r.Key == key }
+	same := func(r core.Row) bool { return r.Key == key }
 	if len(m.rows) == 0 || !same(m.rows[m.index]) {
 		m.index = slices.IndexFunc(m.rows, same)
 	}
@@ -106,51 +95,16 @@ func (m *model) library() []core.Question {
 
 func (m *model) refresh() error {
 	var err error
-	if m.marks, err = m.app.Profile.Marks(m.ctx); err != nil {
+	if m.Activity, err = m.app.Activity(m.ctx); err != nil {
 		return err
 	}
-	if m.attempts, err = m.app.Profile.History(m.ctx, ""); err != nil {
-		return err
-	}
-	if m.entries, err = m.app.Profile.Entries(m.ctx, "notes", ""); err != nil {
-		return err
-	}
-	m.categories = core.Progress(m.library(), m.marks)
+	m.categories = core.Progress(m.library(), m.Marks)
 	m.filter()
 	return nil
 }
 
 func (m *model) filter() {
-	m.rows = nil
-	add := func(key string, a personal.Attempt, n personal.Entry) {
-		q, ok := m.questions[key]
-		if !ok {
-			q = core.Question{Key: key, Slug: key, Level: "Missing", Exercise: lab.Exercise{Title: "Lab unavailable"}}
-		}
-		if q.Matches(m.query, m.category, n.Body) {
-			m.rows = append(m.rows, row{q, a, n})
-		}
-	}
-	switch m.tab {
-	case history:
-		for _, a := range m.attempts {
-			add(a.Lab, a, personal.Entry{})
-		}
-	case notes:
-		for _, n := range m.entries {
-			add(n.Lab, personal.Attempt{}, n)
-		}
-	case bookmarks:
-		for _, key := range m.order {
-			if m.marks[key].Saved {
-				add(key, personal.Attempt{}, personal.Entry{})
-			}
-		}
-	default:
-		for _, q := range core.Search(m.library(), m.query, m.category) {
-			m.rows = append(m.rows, row{Question: q})
-		}
-	}
+	m.rows = core.Rows(core.Tab(m.tab), m.library(), m.Activity, m.query, m.category)
 	m.index = max(0, min(m.index, len(m.rows)-1))
 	if len(m.rows) == 0 {
 		m.detail = false
