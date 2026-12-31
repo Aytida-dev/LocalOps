@@ -211,4 +211,4 @@ go run github.com/tc-hib/go-winres@v0.3.3 make --in winres.json --arch amd64,arm
 
 ## Licences
 
-The [project licence](../LICENSE) also covers the questions that the question server sends. The fonts and the terminal library in `internal/desktop/assets/vendor` keep their own licences, which are in that folder.
+LocalOps is under the GNU AGPL, version 3 only (`AGPL-3.0-only`). By sending a change, you agree to share it under that licence. The [project licence](../LICENSE) also covers the questions that the question server sends. The fonts and the terminal library in `internal/desktop/assets/vendor` keep their own licences, which are in that folder.

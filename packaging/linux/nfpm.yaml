@@ -8,7 +8,7 @@ description: |
   Practice Linux troubleshooting in Docker labs.
   Includes the desktop app and the terminal app.
 homepage: https://github.com/Aytida-dev/LocalOps
-license: PolyForm-Noncommercial-1.0.0
+license: AGPL-3.0-only
 contents:
   - src: dist/linux/localops
     dst: /usr/bin/localops

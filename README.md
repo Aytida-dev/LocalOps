@@ -104,4 +104,6 @@ The [developer guide](documentation/DEVELOPMENT.md) covers the desktop app, test
 
 ## Licence
 
-Free for personal use, study, schools, charities and government. You can change and share it, but you can't sell it or use it for business. See the [full licence](LICENSE).
+Copyright 2026 LocalOps authors. LocalOps is open source under the [GNU AGPL, version 3](LICENSE).
+
+You can use it for anything, including at work, and you can change it and share it. If you give it to others, or let people use your changed version over a network, you must give them its source code under the same licence. It comes with no warranty.
