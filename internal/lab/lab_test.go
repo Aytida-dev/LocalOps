@@ -54,3 +54,16 @@ func TestCategories(t *testing.T) {
 		}
 	}
 }
+
+func TestFix(t *testing.T) {
+	for want, solutions := range map[string][]string{
+		"chmod 755 site": {"#!/bin/sh\nset -eu\ncd /tmp\nchmod 755 site\n"},
+		"rm a\nrm b":     {"rm a", "rm b"},
+		"cd /tmp":        {"cd /tmp"},
+		"":               nil,
+	} {
+		if got := (Exercise{Solutions: solutions}).Fix(); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+}

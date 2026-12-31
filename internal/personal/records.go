@@ -38,6 +38,26 @@ func (s *Store) History(ctx context.Context, lab string) ([]Attempt, error) {
 	return attempts, rows.Err()
 }
 
+type Review struct {
+	Elapsed  time.Duration
+	Failed   int
+	Commands string
+}
+
+func (s *Store) Review(ctx context.Context, lab string, session int64) (Review, error) {
+	var r Review
+	var ms int64
+	err := s.QueryRowContext(ctx, `SELECT MIN(CASE WHEN passed THEN elapsed_ms END),SUM(NOT passed),
+ COALESCE((SELECT body FROM commands WHERE session_id=history.session_id),'')
+ FROM history WHERE user_id=? AND lab=? GROUP BY session_id HAVING MAX(passed)
+ ORDER BY session_id=? DESC,session_id DESC LIMIT 1`, s.ID, lab, session).Scan(&ms, &r.Failed, &r.Commands)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, nil
+	}
+	r.Elapsed = time.Duration(ms) * time.Millisecond
+	return r, err
+}
+
 func (s *Store) Bookmark(ctx context.Context, lab string, add bool) error {
 	if add {
 		_, err := s.ExecContext(ctx, "INSERT INTO bookmarks VALUES(?,?,?) ON CONFLICT DO NOTHING", s.ID, lab, time.Now().UnixMilli())

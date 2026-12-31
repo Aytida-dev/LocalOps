@@ -69,6 +69,10 @@ You can move `LocalOps.app` to your Applications folder.
 
 The app creates a profile from your system username. Attempts, passes, notes and bookmarks are stored in `$XDG_STATE_HOME/localops/personal.sqlite3`, or `.local/state/localops/personal.sqlite3` in your home folder by default. Back that file up while the app is closed. To open another existing profile, run `LOCALOPS_USER=sam ./localops`. In PowerShell, run `$env:LOCALOPS_USER="sam"` first.
 
+### Review after a pass
+
+Lab terminals save each command in `/tmp/.tools/history` inside the container, including SQL typed in `psql` and `sqlite3`. On a pass, the last 300 lines are copied to the `commands` table before the container is removed. Labs that are closed without a pass save nothing. The table was added without raising the database version, so older versions of the app can still open the file.
+
 ## Questions
 
 Numbered catalog questions live only in MongoDB, in `localops.questions`. The apps get them from the [question server](#question-server) and never connect to MongoDB themselves, so they contain no database login. Without a connection it uses its saved copy.
@@ -121,7 +125,7 @@ Each random lab is saved in `labs/` as `TOPIC-NUMBER.json`, so your history and 
 
 ### Local labs
 
-Each JSON file in `labs/` is a lab that works offline. Its lowercase filename is the lab ID. Provide title, topic, task, hint, setup, check and a solutions array with one shell script per stage. Use POSIX shell and Alpine tools. Setup runs once in `/tmp` with `set -eu`. Check must return zero only when the lab is solved and must be safe to repeat.
+Each JSON file in `labs/` is a lab that works offline. Its lowercase filename is the lab ID. Provide title, topic, task, hint, setup, check, an optional review and a solutions array with one shell script per stage. Use POSIX shell and Alpine tools. Setup runs once in `/tmp` with `set -eu`. Check must return zero only when the lab is solved and must be safe to repeat.
 
 ## What runs in Docker
 

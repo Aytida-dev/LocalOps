@@ -27,8 +27,8 @@ func OpenShell(ctx context.Context, container string, cols, rows uint) (*Shell, 
 	size := client.ConsoleSize{Height: rows, Width: cols}
 	created, err := engine.ExecCreate(ctx, container, client.ExecCreateOptions{
 		TTY: true, ConsoleSize: size, AttachStdin: true, AttachStdout: true, AttachStderr: true,
-		Env: []string{"TERM=xterm-256color", "HISTFILE="},
-		Cmd: []string{"sh", "-c", "echo $$ > " + s.mark + "\ncommand -v bash > /dev/null && exec bash --norc -i\nexec sh -i"},
+		Env: []string{"TERM=xterm-256color"},
+		Cmd: []string{"sh", "-c", Interactive("echo $$ > "+s.mark, "")},
 	})
 	if err != nil {
 		engine.Close()

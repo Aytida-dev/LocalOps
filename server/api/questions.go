@@ -20,7 +20,7 @@ import (
 
 const fresh = time.Minute
 
-var fields = []string{"slug", "title", "topic", "question", "hint", "mode", "difficulty", "setup", "check", "solution"}
+var fields = []string{"slug", "title", "topic", "question", "hint", "review", "mode", "difficulty", "setup", "check", "solution"}
 
 var store struct {
 	sync.Mutex

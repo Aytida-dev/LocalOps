@@ -35,17 +35,18 @@ type Bridge struct {
 }
 
 type Lab struct {
-	Key       string   `json:"key"`
-	Title     string   `json:"title"`
-	Topic     string   `json:"topic"`
-	Level     string   `json:"level"`
-	Task      string   `json:"task"`
-	Hint      string   `json:"hint"`
-	Solutions []string `json:"solutions"`
-	Groups    []string `json:"groups"`
-	Local     bool     `json:"local"`
-	Passed    bool     `json:"passed"`
-	Saved     bool     `json:"saved"`
+	Key    string   `json:"key"`
+	Title  string   `json:"title"`
+	Topic  string   `json:"topic"`
+	Level  string   `json:"level"`
+	Task   string   `json:"task"`
+	Hint   string   `json:"hint"`
+	Review string   `json:"review"`
+	Fix    string   `json:"fix"`
+	Groups []string `json:"groups"`
+	Local  bool     `json:"local"`
+	Passed bool     `json:"passed"`
+	Saved  bool     `json:"saved"`
 }
 
 type Attempt struct {
@@ -53,6 +54,12 @@ type Attempt struct {
 	At      int64  `json:"at"`
 	Elapsed int64  `json:"elapsed"`
 	Passed  bool   `json:"passed"`
+}
+
+type Review struct {
+	Elapsed  int64  `json:"elapsed"`
+	Failed   int    `json:"failed"`
+	Commands string `json:"commands"`
 }
 
 type Note struct {
@@ -191,7 +198,7 @@ func (b *Bridge) View() (View, error) {
 		mark := activity.Marks[q.Key]
 		l := Lab{
 			Key: q.Key, Title: q.Exercise.Title, Topic: q.Exercise.Topic, Level: q.Level, Task: q.Exercise.Task, Hint: q.Exercise.Hint,
-			Solutions: q.Exercise.Solutions, Groups: lab.Categories(q.Exercise.Topic), Local: !q.Exercise.Catalog, Passed: mark.Passed, Saved: mark.Saved,
+			Review: q.Exercise.Review, Fix: q.Exercise.Fix(), Groups: lab.Categories(q.Exercise.Topic), Local: !q.Exercise.Catalog, Passed: mark.Passed, Saved: mark.Saved,
 		}
 		for _, name := range l.Groups {
 			if !l.Local && !slices.Contains(v.Groups, name) {
@@ -437,6 +444,11 @@ func (b *Bridge) Discard(who, key, id string) error {
 		return nil
 	}
 	return err
+}
+
+func (b *Bridge) Review(key string) (Review, error) {
+	r, err := b.current().Profile.Review(b.ctx, key, 0)
+	return Review{r.Elapsed.Milliseconds(), r.Failed, r.Commands}, err
 }
 
 func (b *Bridge) Random() (string, error) {

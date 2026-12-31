@@ -142,10 +142,10 @@ func TestHistoryAndResizing(t *testing.T) {
 	if err := m.app.Profile.BeginLab(ctx, "test", "backup", "detached", start); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.app.Profile.Submit(ctx, "test", start.Add(time.Minute), false); err != nil {
+	if _, err := m.app.Profile.Submit(ctx, "test", start.Add(time.Minute), false, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.app.Profile.Submit(ctx, "test", start.Add(75*time.Second), true); err != nil {
+	if _, err := m.app.Profile.Submit(ctx, "test", start.Add(75*time.Second), true, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.app.Profile.SaveNote(ctx, "backup", 0, strings.Repeat("test ☕ abc ", 80)); err != nil {
@@ -260,7 +260,7 @@ func TestCategoryFilterAndProgress(t *testing.T) {
 		if err := m.app.Profile.BeginLab(ctx, key, key, "detached", time.Now()); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := m.app.Profile.Submit(ctx, key, time.Now(), true); err != nil {
+		if _, err := m.app.Profile.Submit(ctx, key, time.Now(), true, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -573,5 +573,41 @@ func TestOneKeyUpdate(t *testing.T) {
 	}
 	if _, cmd = m.Update(installed{}); cmd == nil || !m.restart {
 		t.Fatal("no restart after the update")
+	}
+}
+
+func TestReviewAfterPass(t *testing.T) {
+	m := testModel(t)
+	ctx := t.Context()
+	q := m.questions["backup"]
+	q.Exercise.Review = "The script lost its execute permission."
+	m.questions["backup"] = q
+	start := time.Now()
+	if err := m.app.Profile.BeginLab(ctx, "one", "backup", "detached", start); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.app.Profile.Submit(ctx, "one", start.Add(time.Second), false, ""); err != nil {
+		t.Fatal(err)
+	}
+	m.key("end")
+	m.Update(result{action: "check", q: q, running: map[string]string{"backup": "one"}})
+	if m.solution || !strings.HasPrefix(m.notice, "FAIL") {
+		t.Fatal("a failed check opened the review", m.notice)
+	}
+	if _, err := m.app.Profile.Submit(ctx, "one", start.Add(65*time.Second), true, "ls -l bin\nchmod 700 bin/backup"); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(result{action: "check", q: q, passed: true, running: map[string]string{}})
+	text := ansi.Strip(m.View().Content)
+	for _, want := range []string{"EXPLANATION", "lost its execute permission", "Solved in 1m5s after 1 failed check", "WHAT YOU RAN", "ls -l bin", "REFERENCE FIX", "PASS backup", "v review"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in\n%s", want, text)
+		}
+	}
+	if cmd := m.key("enter"); cmd != nil || m.busy != "" || m.solution {
+		t.Fatal("enter in the review started the lab again")
+	}
+	if m.key("esc"); m.detail {
+		t.Fatal("review did not close")
 	}
 }

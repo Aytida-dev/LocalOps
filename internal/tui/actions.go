@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -287,12 +288,10 @@ func (m *model) finish(r result) {
 		m.notice = r.hint
 		return
 	}
-	if m.tab == history {
-		for i, row := range m.rows {
-			if row.Key == r.q.Key {
-				m.index = i
-				break
-			}
+	if i := slices.IndexFunc(m.rows, func(row core.Row) bool { return row.Key == r.q.Key }); i >= 0 && (r.passed || m.tab == history) {
+		m.index = i
+		if r.passed {
+			m.review()
 		}
 	}
 	status := "PASS"
@@ -359,11 +358,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			id := v.running[v.q.Key]
 			// The shell function returns a reserved status only for an explicit pause.
 			const pauseStatus = 42
-			script := fmt.Sprintf(`task
-printf '\nexit discards this lab. Type pause to return and submit with c.\n'
-echo 'pause() { exit %d; }' > /tmp/.tools/tui-env
-ENV=/tmp/.tools/tui-env exec sh -i`, pauseStatus)
-			shell := core.Task{ID: id}.Shell("sh", "-c", script)
+			shell := core.Task{ID: id}.Shell(`task
+printf '\nexit discards this lab. Type pause to return and submit with c.\n'`, fmt.Sprintf("pause() { exit %d; }", pauseStatus))
 			cmd := exec.CommandContext(m.ctx, shell[0], shell[1:]...)
 			return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
 				var status *exec.ExitError
@@ -664,14 +660,21 @@ func (m *model) key(k string) tea.Cmd {
 			m.index = max(0, min(m.index+step, len(m.rows)-1))
 		}
 	case "enter", "right":
+		if m.solution && k == "enter" {
+			return m.key("v")
+		}
 		if m.detail && k == "enter" {
 			return m.key("s")
 		}
 		m.detail = true
 	case "v", "h":
+		if k == "v" && !m.solution {
+			m.review()
+			return nil
+		}
 		m.detail = true
 		m.scroll = 0
-		m.solution, m.hint = k == "v" && !m.solution, k == "h" && !m.hint
+		m.solution, m.hint = false, k == "h" && !m.hint
 	case "b":
 		add := !m.Marks[r.Key].Saved
 		if err := m.app.Profile.Bookmark(m.ctx, r.Key, add); err != nil {

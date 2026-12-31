@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"localops/internal/core"
+	"localops/internal/personal"
 	"localops/internal/update"
 )
 
@@ -41,6 +42,7 @@ type model struct {
 	query, mode, confirm, notice, busy string
 	input                              textinput.Model
 	detail, hint, solution             bool
+	past                               personal.Review
 	linking, manual, stale             bool
 	offer                              update.Offer
 	looked                             time.Time
@@ -94,6 +96,15 @@ func (m *model) reload() error {
 	}
 	m.hint, m.solution, m.scroll = hint, solution, scroll
 	return nil
+}
+
+func (m *model) review() {
+	m.detail, m.hint, m.solution, m.scroll = true, false, true, 0
+	r := m.rows[m.index]
+	var err error
+	if m.past, err = m.app.Profile.Review(m.ctx, r.Key, r.Attempt.Session); err != nil {
+		m.notice = err.Error()
+	}
 }
 
 func (m *model) library() []core.Question {

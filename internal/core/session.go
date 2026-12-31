@@ -45,8 +45,8 @@ type Result struct {
 	Leftover  error
 }
 
-func (t Task) Shell(command ...string) []string {
-	return append([]string{"docker", "exec", "-it", t.ID}, command...)
+func (t Task) Shell(before, extra string) []string {
+	return []string{"docker", "exec", "-it", t.ID, "sh", "-c", docker.Interactive(before, extra)}
 }
 
 func (a *App) owner() docker.Owner {
@@ -214,7 +214,11 @@ func (a *App) grade(ctx context.Context, t Task) (Result, error) {
 	if r.Passed, r.Output, err = docker.Check(ctx, t.ID, t.Question.Exercise, false); err != nil {
 		return r, err
 	}
-	if r.Elapsed, err = a.Profile.Submit(ctx, t.ID, r.Submitted, r.Passed); err != nil {
+	commands := ""
+	if r.Passed {
+		commands = docker.Commands(ctx, t.ID)
+	}
+	if r.Elapsed, err = a.Profile.Submit(ctx, t.ID, r.Submitted, r.Passed, commands); err != nil {
 		return r, fmt.Errorf("could not save submission: %w", err)
 	}
 	return r, nil

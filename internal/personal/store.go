@@ -22,6 +22,9 @@ import (
 //go:embed schema.sql
 var schema string
 
+//go:embed commands.sql
+var commandsTable string
+
 type Store struct {
 	*sql.DB
 	ID                int64
@@ -105,11 +108,14 @@ func (s *Store) initialize(ctx context.Context, dir string) error {
 	if err = tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
+	if version < 0 || version > 2 {
+		return fmt.Errorf("unsupported personal database version %d", version)
+	}
+	if _, err = tx.ExecContext(ctx, commandsTable); err != nil {
+		return err
+	}
 	if version == 2 {
 		return tx.Commit()
-	}
-	if version != 0 && version != 1 {
-		return fmt.Errorf("unsupported personal database version %d", version)
 	}
 	account, err := user.Current()
 	if err != nil {
@@ -255,7 +261,7 @@ func (s *Store) EndLab(ctx context.Context, id string) error {
 	return err
 }
 
-func (s *Store) Submit(ctx context.Context, id string, at time.Time, passed bool) (time.Duration, error) {
+func (s *Store) Submit(ctx context.Context, id string, at time.Time, passed bool, commands string) (time.Duration, error) {
 	tx, err := s.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -276,6 +282,11 @@ func (s *Store) Submit(ctx context.Context, id string, at time.Time, passed bool
 	}
 	if passed {
 		if _, err = tx.ExecContext(ctx, `INSERT INTO completions(user_id,lab,first_pass_ms) VALUES(?,?,?) ON CONFLICT DO NOTHING`, s.ID, key, at.UnixMilli()); err != nil {
+			return 0, err
+		}
+	}
+	if commands != "" {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO commands VALUES(?,?) ON CONFLICT DO UPDATE SET body=excluded.body`, session, commands); err != nil {
 			return 0, err
 		}
 	}

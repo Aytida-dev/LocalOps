@@ -18,7 +18,7 @@ Run commands from the LocalOps root, the directory containing `go.mod`. The exam
 | Question server | Passes those questions to the apps, which never connect to MongoDB | [Server](../server/api/questions.go), [client](../internal/catalog/server.go) |
 | `questions.json` beside `personal.sqlite3` | A copy of the catalog for offline use, replaced on every connection | [Saved copy](../internal/catalog/copy.go) |
 | [labs/](../labs/) | Standalone and generated JSON exercises | [Exercise loader](../internal/lab/lab.go) |
-| SQLite `personal.sqlite3` | Profiles, sessions, attempts, completions, bookmarks and notes | [Schema](../internal/personal/schema.sql) |
+| SQLite `personal.sqlite3` | Profiles, sessions, attempts, completions, bookmarks, notes and the commands of passed labs | [Schema](../internal/personal/schema.sql), [commands](../internal/personal/commands.sql) |
 | Docker | Temporary student workspaces and disposable validation runs | [Runner](../internal/docker/runner.go) |
 
 **Keep identity stable.** A catalog question has an integer MongoDB `_id`, a readable slug and a decimal string key in SQLite. "Month-end close stuck" is `3` in MongoDB, `month-end-close-stuck` in search and `"3"` in learner records. Local JSON exercises use the filename stem, such as `backup`.

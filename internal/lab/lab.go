@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -17,6 +18,7 @@ type Exercise struct {
 	Topic     string   `json:"topic"`
 	Task      string   `json:"task"`
 	Hint      string   `json:"hint"`
+	Review    string   `json:"review,omitempty"`
 	Setup     string   `json:"setup"`
 	Check     string   `json:"check"`
 	Solutions []string `json:"solutions,omitempty"`
@@ -88,6 +90,14 @@ func (l Exercise) SetupScript() string {
 		fmt.Fprintf(&b, "printf '%%s\\n' %s > .tools/%s\n", quote(script), tool.name)
 	}
 	return b.String() + "chmod 700 .tools/*\n"
+}
+
+func (l Exercise) Fix() string {
+	lines := strings.Split(strings.TrimSpace(strings.Join(l.Solutions, "\n")), "\n")
+	for len(lines) > 1 && slices.Contains([]string{"#!/bin/sh", "set -eu", "cd /tmp", ""}, strings.TrimSpace(lines[0])) {
+		lines = lines[1:]
+	}
+	return strings.Join(lines, "\n")
 }
 
 func NormalizeName(s string) string {

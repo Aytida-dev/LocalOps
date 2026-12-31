@@ -187,4 +187,8 @@ func TestPlay(t *testing.T) {
 	if v := view(t, b); v.Passed != 1 || len(v.Attempts) != 2 || !v.Attempts[0].Passed {
 		t.Fatal(v.Passed, v.Attempts)
 	}
+	r, err := b.Review("backup")
+	if err != nil || r.Failed != 1 || r.Elapsed <= 0 || r.Commands != "chmod 700 bin/backup && ./bin/backup; echo done-$((40+2))" {
+		t.Fatal(r, err)
+	}
 }

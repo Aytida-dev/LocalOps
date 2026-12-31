@@ -52,6 +52,7 @@ The app tells you when there is a new version and can install it for you.
 2. Pick a lab and start it. The first time, it asks to download what it needs.
 3. Fix the problem in the terminal. Type `task` to read the goal again, `hint` for a clue and `check` to test your fix.
 4. Press **Submit**. If you fail, the lab stays open so you can try again.
+5. When you pass, read the review. It explains the problem and shows your commands next to the reference fix.
 
 In the terminal app, type `pause` to leave the lab, then press `c` to submit. **Don't type `exit` there, because it deletes the lab and your work.**
 
@@ -64,7 +65,7 @@ You can have one lab open at a time. It closes after two hours.
 | `s` | Start or go back to a lab |
 | `c` | Submit |
 | `d` | Close the lab and delete its files |
-| `h`, `v` | Show the hint or the solution |
+| `h`, `v` | Show the hint or the solution. After a pass, `v` shows the review |
 | `/`, `f` | Search, or choose a category |
 | `g` | Create a random lab |
 | `b`, `n` | Bookmark, or write a note |
@@ -78,7 +79,7 @@ Open the app online once and start one numbered lab and one local lab. After tha
 
 ### Your progress
 
-Your history, notes and bookmarks stay on your computer, in `.local/state/localops/personal.sqlite3` in your home folder. Copy that file to back it up.
+Your history, notes, bookmarks and the commands you ran stay on your computer, in `.local/state/localops/personal.sqlite3` in your home folder. Copy that file to back it up.
 
 ## If something goes wrong
 

@@ -92,26 +92,26 @@ func TestTimedAttempts(t *testing.T) {
 	if err = s.BeginLab(ctx, "container", "3", "detached", start); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = other.Submit(ctx, "container", start, true); err == nil {
+	if _, err = other.Submit(ctx, "container", start, true, ""); err == nil {
 		t.Fatal("foreign submission")
 	}
 	if err = s.Bookmark(ctx, "3", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Submit(ctx, "container", start.Add(time.Second), false); err != nil {
+	if _, err = s.Submit(ctx, "container", start.Add(time.Second), false, ""); err != nil {
 		t.Fatal(err)
 	}
 	if marks, err := s.Marks(ctx); err != nil || marks["3"].String() != "[ ] *" {
 		t.Fatal(marks, err)
 	}
 	elapsed := 7023 * time.Millisecond
-	if got, err := s.Submit(ctx, "container", start.Add(elapsed), true); err != nil || got != elapsed {
+	if got, err := s.Submit(ctx, "container", start.Add(elapsed), true, ""); err != nil || got != elapsed {
 		t.Fatal(got, err)
 	}
 	if err = s.EndLab(ctx, "container"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Submit(ctx, "container", start, true); err == nil {
+	if _, err = s.Submit(ctx, "container", start, true, ""); err == nil {
 		t.Fatal("late submission")
 	}
 	h, err := s.History(ctx, "3")
@@ -214,5 +214,64 @@ func TestNotesBelongToProfile(t *testing.T) {
 	}
 	if err = junior.RemoveNote(ctx, id); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestReview(t *testing.T) {
+	ctx := t.Context()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	s, err := Open(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.ExecContext(ctx, "DROP TABLE commands"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = Open(ctx, ""); err != nil {
+		t.Fatal("a database from an older version did not open", err)
+	}
+	defer s.Close()
+	if r, err := s.Review(ctx, "3", 0); err != nil || r != (Review{}) {
+		t.Fatal("review without a pass", r, err)
+	}
+	start := time.UnixMilli(1700000000000)
+	play := func(id, commands string, results ...bool) {
+		if err := s.BeginLab(ctx, id, "3", "detached", start); err != nil {
+			t.Fatal(err)
+		}
+		for i, passed := range results {
+			if !passed {
+				_, err = s.Submit(ctx, id, start.Add(time.Duration(i+1)*time.Second), false, "")
+			} else {
+				_, err = s.Submit(ctx, id, start.Add(time.Duration(i+1)*time.Second), true, commands)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.EndLab(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	play("one", "rm run/close.lock\n./close-books", false, false, true)
+	play("two", "", true)
+	play("three", "", false)
+	first := Review{3 * time.Second, 2, "rm run/close.lock\n./close-books"}
+	for session, want := range map[int64]Review{0: {Elapsed: time.Second}, 1: first, 3: {Elapsed: time.Second}} {
+		if r, err := s.Review(ctx, "3", session); err != nil || r != want {
+			t.Fatal(session, r, err)
+		}
+	}
+	if err = s.SelectUser(ctx, "add", "learner2"); err != nil {
+		t.Fatal(err)
+	}
+	other, err := Open(ctx, "learner2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if r, err := other.Review(ctx, "3", 1); err != nil || r != (Review{}) {
+		t.Fatal("another profile's review", r, err)
 	}
 }

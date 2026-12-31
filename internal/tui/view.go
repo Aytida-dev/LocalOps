@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,6 +12,7 @@ import (
 
 	"localops/internal/core"
 	"localops/internal/lab"
+	"localops/internal/personal"
 )
 
 var (
@@ -46,6 +48,17 @@ func spread(left, right string, width int) string {
 	return left + strings.Repeat(" ", free-lg.Width(left)) + right
 }
 
+func went(r personal.Review) string {
+	text := "Solved in " + r.Elapsed.Round(time.Second).String()
+	switch r.Failed {
+	case 0:
+		return text + " on the first try"
+	case 1:
+		return text + " after 1 failed check"
+	}
+	return fmt.Sprintf("%s after %d failed checks", text, r.Failed)
+}
+
 func (m *model) details(r core.Row, w int) []string {
 	w = max(w, 10)
 	var lines []string
@@ -54,12 +67,25 @@ func (m *model) details(r core.Row, w int) []string {
 		lines = append(lines, strings.Split(ansi.Wrap(clean(body), w, ""), "\n")...)
 	}
 	if m.solution {
-		solution := strings.Join(r.Exercise.Solutions, "\n")
-		if solution == "" {
-			solution = "No reference solution available."
+		code := func(title, body string) {
+			lines = append(lines, "", gold.Render(title))
+			lines = append(lines, strings.Split(ansi.Hardwrap(clean(body), w, true), "\n")...)
 		}
-		lines = append(lines, gold.Render("REFERENCE   /   inside /tmp"))
-		return append(lines, strings.Split(ansi.Hardwrap(clean(solution), w, true), "\n")...)
+		if r.Exercise.Review != "" {
+			block("EXPLANATION", r.Exercise.Review)
+		}
+		if m.Marks[r.Key].Passed && m.past.Elapsed > 0 {
+			block("HOW IT WENT", went(m.past))
+			if m.past.Commands != "" {
+				code("WHAT YOU RAN", m.past.Commands)
+			}
+		}
+		fix := r.Exercise.Fix()
+		if fix == "" {
+			fix = "No reference fix available."
+		}
+		code("REFERENCE FIX   /   inside /tmp", fix)
+		return lines
 	}
 	if m.hint {
 		block("HINT", r.Exercise.Hint)
@@ -322,17 +348,24 @@ func (m *model) View() tea.View {
 	if m.detail {
 		info = muted.Render("↑↓ scroll   esc back   enter start")
 	}
+	if m.solution {
+		info = muted.Render("↑↓ scroll   enter back to the lab")
+	}
 	keys := "s start   c check   d stop   b bookmark   n note"
-	more := "g random  h hint  v solution  r refresh  q quit"
+	answer := "v solution"
+	if len(m.rows) > 0 && m.Marks[m.rows[m.index].Key].Passed {
+		answer = "v review"
+	}
+	more := "g random  h hint  " + answer + "  r refresh  q quit"
 	if m.tab == notes {
-		more = "e edit   x delete   h hint   v solution   q quit"
+		more = "e edit   x delete   h hint   " + answer + "   q quit"
 	}
 	if active.Key != "" {
 		keys = "c submit task   d close task   b mark   n note"
 		if len(m.rows) > 0 && m.rows[m.index].Key == active.Key {
 			keys = "s resume  c submit  d close  b mark  n note"
 		}
-		if m.detail {
+		if m.detail && !m.solution {
 			info = muted.Render("↑↓ scroll   esc back")
 		}
 	}

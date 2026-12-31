@@ -36,7 +36,8 @@ mkdir -p drafts/nightly-report
   "difficulty": "Easy",
   "mode": "live",
   "question": "Everyone can read the nightly report. Set reports/nightly.txt so the owner can read and write, the group can only read, and everyone else has no access. Keep its contents.",
-  "hint": "Look at the owner, group and other permissions with ls -l."
+  "hint": "Look at the owner, group and other permissions with ls -l.",
+  "review": "The report had mode 644, and the last 4 lets everyone on the computer read it. ls -l shows this as r-- at the end. Mode 640 removes that and keeps read access for the group."
 }
 ```
 
@@ -82,6 +83,7 @@ chmod 640 reports/nightly.txt
 | `mode` | `live` for a real problem, `simulation` when files stand in for a real service |
 | `question` | The goal, with exact paths and what must stay unchanged |
 | `hint` | A clue that doesn't give away the fix |
+| `review` | Shown after a pass and with the solution. Say what the cause was, how to see it and why the fix works, in about 60 words. Try each claim in the lab first |
 
 ### Rules for the scripts
 
@@ -193,7 +195,7 @@ docker exec -e MONGODB_URI localops-draft mongosh --nodb --quiet --eval '
   print("Removed", connect(process.env.MONGODB_URI).getSiblingDB("localops").questions.deleteOne({_id: 31}).deletedCount);'
 ```
 
-You can also edit the title, question or hint in MongoDB Compass. Keep the number and short name the same.
+You can also edit the title, question, hint or review in MongoDB Compass. Keep the number and short name the same.
 
 ## If something goes wrong
 

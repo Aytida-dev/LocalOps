@@ -46,13 +46,13 @@ let stage = "";
 let looked = 0;
 const jobs = new Map();
 const net = { link: "trying", met: false, problem: "", turn: 0 };
-const clean = () => ({ query: "", found: null, hints: new Set(), answers: new Set(), drafts: {}, editing: 0, fresh: "", won: null, image: null, failed: false, asking: false });
+const clean = () => ({ query: "", found: null, hints: new Set(), answers: new Set(), past: new Map(), drafts: {}, editing: 0, fresh: "", won: null, image: null, failed: false, asking: false });
 let ui = { tab: "history", ...clean() };
 const adding = { on: false, name: "", wrong: "" };
 
 const numbered = () => data.labs.filter((l) => !l.local);
 const local = () => data.labs.filter((l) => l.local);
-const lab = (key) => data.labs.find((l) => l.key === key) || { key, title: "Lab no longer available", topic: "", level: "", task: "", hint: "", solutions: [], groups: [], local: /\D/.test(key), missing: true };
+const lab = (key) => data.labs.find((l) => l.key === key) || { key, title: "Lab no longer available", topic: "", level: "", task: "", hint: "", review: "", fix: "", groups: [], local: /\D/.test(key), missing: true };
 const nth = (l) => Math.max(0, data.groups.indexOf(l.groups[0]));
 const face = (l) => badge(nth(l), l.passed ? icon("check") : l.local ? icon("dice") : esc(l.key), l.passed);
 const upNext = () => numbered().find((l) => !l.passed);
@@ -373,13 +373,36 @@ function acts(l) {
 
 function fold(kind, l, art, text, inside) {
   const open = (kind === "hint" ? ui.hints : ui.answers).has(l.key);
-  return `<section class="card hint${kind === "hint" ? "" : " answer"}${open ? " open" : ""}" data-flip="${kind}"><button data-act="fold" data-kind="${kind}" data-arg="${esc(l.key)}" aria-expanded="${open}">${icon(art)}<span>${open ? "Hide" : "Show"} ${text}</span></button><div class="fold">${inside}</div></section>`;
+  return `<section class="card hint${kind === "hint" ? "" : " answer"}${open ? " open" : ""}" data-flip="${kind}"><button data-act="fold" data-kind="${kind}" data-arg="${esc(l.key)}" aria-expanded="${open}">${icon(art)}<span>${open ? "Hide" : "Show"} ${text}</span></button><div class="fold"><div>${inside}</div></div></section>`;
 }
 
 function side(l) {
   const hint = l.hint ? fold("hint", l, "bulb", "hint", `<p>${esc(l.hint)}</p>`) : "";
-  const answer = l.solutions?.length ? fold("solution", l, "Shell & Data", "solution", `<pre>${esc(l.solutions.join("\n").trim())}</pre>`) : "";
-  return hint + answer;
+  if (l.passed && !working(l.key)) return hint;
+  return hint + (l.fix ? fold("solution", l, "Shell & Data", "solution", cause(l) + code(l.fix)) : "");
+}
+
+const code = (text) => `<pre>${text.split("\n").map((line) => `<span>${esc(line) || " "}</span>`).join("")}</pre>`;
+const cause = (l) => (l.review ? `<p>${esc(l.review)}</p>` : "");
+const went = (past) => `Solved in ${lasted(past.elapsed)} ${past.failed ? `after ${past.failed} failed check${past.failed > 1 ? "s" : ""}` : "on the first try"}`;
+
+function story(l) {
+  const past = ui.past.get(l.key);
+  const part = (title, text) => (text ? `<div><h5>${title}</h5>${code(text)}</div>` : "");
+  const line = past?.elapsed && ui.won?.key !== l.key ? `<p>${went(past)}.</p>` : "";
+  return `${l.review ? `<h5>Explanation</h5>${cause(l)}` : ""}${line}<div class="both">${part("What you ran", past?.commands)}${part("Reference fix", l.fix)}</div>`;
+}
+
+const review = (l) => (l.passed && (l.review || l.fix) ? fold("review", l, "Shell & Data", "review", story(l)) : "");
+
+async function recall(key) {
+  const past = await go.Review(key).catch(() => null);
+  if (past) ui.past.set(key, past);
+}
+
+function leave() {
+  if (ui.won) ui.answers.delete(ui.won.key);
+  ui.won = null;
 }
 
 function notes(l) {
@@ -391,9 +414,9 @@ function notes(l) {
 function page(l) {
   const hero = `<section class="card hero" data-flip="hero">${chips(l, l.local ? "Local lab" : `Lab ${esc(l.key)}`)}<h3>${esc(l.title)}</h3><p class="task">${esc(l.task)}</p>${acts(l)}</section>`;
   if (working(l.key)) return { side: hero + side(l) + notes(l) };
-  const won = ui.won?.key === l.key ? `<section class="card won" data-flip="won"><span class="big">${form(1)}${icon("check")}</span><div><h3>Passed</h3><p role="status">Solved in ${lasted(ui.won.elapsed)}</p><div class="acts">${upNext() ? button("next", "Next lab", "main") : ""}${button("home", "Home")}</div></div></section>` : "";
+  const won = ui.won?.key === l.key ? `<section class="card won" data-flip="won"><span class="big">${form(1)}${icon("check")}</span><div><h3>Passed</h3><p role="status">${went(ui.won)}</p><div class="acts">${upNext() ? button("next", "Next lab", "main") : ""}${button("home", "Home")}</div></div></section>` : "";
   const past = data.attempts.filter((a) => a.key === l.key);
-  return { whole: `<div class="page"><div class="col">${won}${hero}${notes(l)}</div><div class="col"><div class="duo"><button class="tile quick" data-act="save" data-arg="${esc(l.key)}" aria-pressed="${Boolean(l.saved)}">${icon("mark")}<span>${l.saved ? "Bookmarked" : "Bookmark"}</span></button><div class="tile">${face(l)}<span>${l.passed ? "Passed" : "Not passed yet"}</span></div></div>${side(l)}${past.length ? `<section class="card tries" data-flip="tries"><h4>Your submissions</h4>${tiny(past, true)}</section>` : ""}</div></div>` };
+  return { whole: `<div class="page"><div class="col">${won}${won ? review(l) + hero : hero + review(l)}${notes(l)}</div><div class="col"><div class="duo"><button class="tile quick" data-act="save" data-arg="${esc(l.key)}" aria-pressed="${Boolean(l.saved)}">${icon("mark")}<span>${l.saved ? "Bookmarked" : "Bookmark"}</span></button><div class="tile">${face(l)}<span>${l.passed ? "Passed" : "Not passed yet"}</span></div></div>${side(l)}${past.length ? `<section class="card tries" data-flip="tries"><h4>Your submissions</h4>${tiny(past, true)}</section>` : ""}</div></div>` };
 }
 
 function screen(s, key) {
@@ -589,7 +612,7 @@ function open(route, source) {
 function close(velocity = 0) {
   const s = stack.pop();
   if (!s) return;
-  if (/^lab:/.test(s.route)) ui.won = null;
+  if (/^lab:/.test(s.route)) leave();
   const p = s.motion.x;
   const under = topSheet();
   if (under) {
@@ -804,7 +827,8 @@ async function run(kind, key, work) {
 
 async function start(key) {
   if (active.key || jobs.has(data.profile)) return;
-  Object.assign(ui, { won: null, image: null, failed: false, asking: false });
+  leave();
+  Object.assign(ui, { image: null, failed: false, asking: false });
   const end = await run("start", key, async (who, job) => {
     const started = await go.Start(who, key);
     if (job.stopped && started.id) await go.Discard(who, key, started.id);
@@ -838,7 +862,9 @@ async function submit() {
   const here = topSheet()?.route === `lab:${key}`;
   if (end.error) toast(sentence(end.error));
   else if (end.result.passed) {
-    ui.won = { key, elapsed: end.result.elapsed };
+    await recall(key);
+    ui.won = { key, failed: 0, ...ui.past.get(key), elapsed: end.result.elapsed };
+    ui.answers.add(key);
     if (!was.passed && !was.local) ui.fresh = key;
     if (end.result.leftover) toast(`Passed and saved, but the lab could not be closed. ${sentence(end.result.leftover)}`);
     else if (!here) toast(`Passed: ${was.title}`);
@@ -964,11 +990,15 @@ const act = {
     const s = topSheet();
     s.route = `lab:${upNext().key}`;
     s.source = s.root === home ? '[data-w="next"]' : s.source;
-    ui.won = null;
+    leave();
     draw();
   },
-  fold: (key, node) => {
+  fold: async (key, node) => {
     const kind = node.dataset.kind;
+    if (kind === "review" && !ui.answers.has(key)) {
+      await recall(key);
+      $(".fold > div", node.parentElement).innerHTML = story(lab(key));
+    }
     const set = kind === "hint" ? ui.hints : ui.answers;
     const on = !set.delete(key);
     if (on) set.add(key);
