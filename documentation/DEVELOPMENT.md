@@ -200,6 +200,8 @@ git push origin main:release
 
 If the version in `VERSION` is already released, only the website goes live and no packages are built. The install steps are in `website/app/controls.jsx`. Keep them the same as in the README.
 
+Vercel Web Analytics counts the visits, without cookies or names. To see them, open the `localops-labs` project on Vercel and choose **Analytics**.
+
 ## App icon
 
 The pictures are in `packaging/icon`, and `internal/desktop/icon.png` is the one Linux windows use. The Windows icon is built into the two `.syso` files in `cmd/localops-app`, which Go adds to the `.exe` by itself. After changing the pictures, make them again:
